@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="th" data-page=".hamcache/history/pirap-api-client/phases/02-request.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ช่วง 2: Request และ pm script</title>
+<style>
+:root {
+  color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  --bg: light-dark(#f8f8f5, #16191a);
+  --side: light-dark(#f0f1ec, #1a1e1f);
+  --surface: light-dark(#ffffff, #1f2425);
+  --ink: light-dark(#263231, #dde3e1);
+  --strong: light-dark(#14201f, #f0f4f3);
+  --muted: light-dark(#5a6664, #9ca8a5);
+  --line: light-dark(#e2e4dd, #303738);
+  --stage: light-dark(#e9ebe5, #1f2425);
+  --accent: light-dark(#1b6b63, #7cc7bb);
+  --accent-soft: light-dark(#e2eeea, #22393a);
+  --on-accent: light-dark(#ffffff, #10201e);
+  --wait: light-dark(#964b0a, #e6ae72);
+  --wait-soft: light-dark(#fcf5ea, #33281b);
+  --wait-line: light-dark(#e9cfa9, #5a4327);
+  --new-bg: light-dark(#e6f1e8, #1f3327);
+  --new-ink: light-dark(#2a6240, #9ccfae);
+  --edit-bg: light-dark(#f8efd9, #35301e);
+  --edit-line: light-dark(#cfa755, #8d7437);
+  --edit-ink: light-dark(#735012, #e0c27f);
+  --same-bg: light-dark(#eceee9, #2a3031);
+  --same-line: light-dark(#c3c9c2, #4a5354);
+  --same-ink: light-dark(#4e5a58, #b8c2c0);
+  --bad-bg: light-dark(#f8e7e3, #3b2522);
+  --bad-line: light-dark(#cf7465, #a35a4e);
+  --bad-ink: light-dark(#93321f, #f0a597);
+}
+* { box-sizing: border-box; }
+html { accent-color: var(--accent); scrollbar-color: var(--same-line) transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.8 system-ui, -apple-system, "Sukhumvit Set", "Noto Sans Thai", "Segoe UI", sans-serif; overflow-wrap: break-word; }
+h1, h2, h3 { color: var(--strong); line-height: 1.4; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; margin-block-end: 20px; }
+h3 { font-size: 1.15rem; margin-block: 40px 12px; }
+b { color: var(--strong); font-weight: 600; }
+p { margin-block: 0 14px; text-wrap: pretty; }
+p, li { max-inline-size: 68ch; }
+li { margin-block-end: 8px; }
+li::marker { color: var(--muted); }
+ul, ol { padding-inline-start: 1.4em; }
+a { text-decoration: none; }
+a[href] { color: var(--accent); }
+main a[href]:hover { opacity: 0.8; }
+main :is(.phases, .pager) a[href]:hover { opacity: 1; }
+:is(button, nav a, summary):active { opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--same-bg); color: var(--same-ink); padding: 2px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a code { color: inherit; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+a[target="_blank"]::after { content: " ↗"; }
+img { display: block; max-inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: 10px; }
+.meta { color: var(--muted); font-size: 0.94rem; }
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: var(--same-bg); color: var(--same-ink); }
+.badge:is(.done, .verified) { background: var(--new-bg); color: var(--new-ink); }
+.badge:is(.doing, .plan) { background: var(--accent-soft); color: var(--accent); }
+.badge:is(.assumed, .inconclusive) { background: var(--edit-bg); color: var(--edit-ink); }
+.badge:is(.blocked, .not-verified) { background: var(--bad-bg); color: var(--bad-ink); }
+.badge.waiting { background: var(--wait-soft); color: var(--wait); }
+.pips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-inline-end: 8px; vertical-align: middle; }
+.pips i { inline-size: 10px; block-size: 10px; border-radius: 50%; border: 1px solid var(--same-line); }
+.pips i[data-status="pass"] { background: var(--accent); border-color: var(--accent); }
+.pips i[data-status="fail"] { background: var(--bad-line); border-color: var(--bad-line); }
+.pips i[data-status="blocked"] { background: var(--edit-line); border-color: var(--edit-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.theme:hover { background: var(--same-bg); color: var(--ink); }
+.theme svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.work { display: grid; grid-template: 100dvh / 296px minmax(0, 1fr); }
+.work > header { position: relative; background: var(--side); border-inline-end: 1px solid var(--line); padding: 20px 14px 32px; overflow-y: auto; scrollbar-width: thin; }
+.work > main { position: relative; overflow-y: auto; }
+main:focus { outline: 0; }
+.work > header > :not(nav) { margin-inline: 12px 6px; }
+.work > header h1 { font-size: 1.2rem; line-height: 1.5; margin-block: 14px 8px; }
+.work > header .meta { margin-block-end: 20px; font-size: 0.88rem; }
+.back { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 0.92rem; }
+p.back { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+header nav { display: grid; gap: 1px; }
+header nav a[href] { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 12px; border-radius: 8px; color: var(--ink); font-size: 0.98rem; line-height: 1.5; }
+header nav a[href]:hover { background: var(--same-bg); }
+header nav a[href][aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+header nav a.doc[href] { min-block-size: 38px; font-size: 0.95rem; }
+header nav a.doc[href][aria-current="page"] { color: var(--strong); font-weight: 600; }
+header nav .open { display: grid; gap: 1px; margin: 0 0 10px 23px; padding-inline-start: 8px; border-inline-start: 1.5px solid var(--line); }
+header nav .open a[href] { min-block-size: 36px; padding-block: 5px; font-size: 0.93rem; }
+header nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 0.93rem; line-height: 1.5; cursor: pointer; list-style: none; }
+header nav summary::-webkit-details-marker { display: none; }
+header nav summary::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline: auto 3px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; rotate: 45deg; translate: 0 -2px; }
+header nav details[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+header nav summary:hover { background: var(--same-bg); }
+header nav details a[href] { min-block-size: 36px; padding-inline-start: 24px; font-size: 0.93rem; }
+header nav p { margin: 22px 12px 6px; color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+header nav a.empty { color: var(--muted); }
+header nav a.empty::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline-start: auto; border: 1.5px solid var(--same-line); border-radius: 50%; }
+.no { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1.5px solid var(--same-line); border-radius: 50%; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.no.done { border-color: transparent; background: var(--new-bg); color: var(--new-ink); }
+.no.doing { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.no.blocked { border-color: var(--bad-line); color: var(--bad-ink); }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count { min-inline-size: 22px; margin-inline-start: auto; padding-inline: 7px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); font-size: 0.8rem; font-weight: 600; line-height: 22px; text-align: center; }
+.count.plain { background: var(--same-bg); color: var(--same-ink); }
+main { padding: 56px clamp(18px, 5vw, 72px) 72px; }
+section, .pager, .where { max-inline-size: 860px; margin-inline: auto; }
+section { scroll-margin-block-start: 96px; }
+section > h2:focus { outline: none; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-block-end: 6px; color: var(--muted); font-size: 0.92rem; font-weight: 500; }
+.where a + span::before { content: "›"; margin-inline-end: 8px; }
+.lead { color: var(--strong); font-size: 1.2rem; line-height: 1.75; max-inline-size: 60ch; margin-block-end: 26px; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-block-start: 64px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.pager a { display: grid; padding: 10px 14px; border-radius: 10px; }
+.pager a:hover { background: var(--same-bg); }
+.pager .ahead { grid-column: 2; text-align: end; }
+.pager span { color: var(--muted); font-size: 0.85rem; }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px; margin-block: 26px; }
+.frame > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; }
+.frame > div + div { border-block-start: 1px solid var(--line); }
+.frame b { color: var(--muted); font-weight: 500; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-block: 14px; }
+.compare > div { padding: 18px 22px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.compare > div:last-child { border-color: transparent; background: var(--accent-soft); }
+.compare b:first-child { display: block; margin-block-end: 6px; color: var(--muted); font-size: 0.9rem; }
+.compare > div:last-child b:first-child { color: var(--accent); }
+.phases { margin-block: 30px 40px; }
+.phases > ol { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); list-style: none; }
+.phases li + li { border-block-start: 1px solid var(--line); }
+.phases li { max-inline-size: none; margin: 0; }
+.phases a[href] { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; padding: 16px 20px; border-radius: 13px; color: var(--ink); }
+.phases a[href]:hover { background: var(--accent-soft); }
+.phases .no { inline-size: 30px; block-size: 30px; font-size: 0.9rem; }
+.phases b { align-self: center; font-size: 1.05rem; }
+.phases .tally { align-self: center; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.phases .says { grid-column: 2 / -1; color: var(--muted); font-size: 0.96rem; line-height: 1.7; }
+.empty-note { color: var(--muted); max-inline-size: 64ch; }
+div.waiting { background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 14px; padding: 20px 22px 8px; margin-block: 0 28px; }
+div.waiting > h3 { margin-block-start: 0; color: var(--wait); }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 6px; margin-block: 0 14px; }
+.ask h3, .round h3 { margin-block-start: 0; }
+#decisions > h3[data-part] + * { margin-block-start: 0; }
+.round { margin-block: 0 12px; border-block-start: 1px solid var(--line); padding-block-start: 22px; }
+details.round { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 22px; }
+details.round > summary { display: flex; align-items: center; gap: 12px; margin-inline: -22px; padding: 14px 22px; border-radius: 14px; cursor: pointer; list-style: none; }
+details.round > summary::-webkit-details-marker { display: none; }
+details.round > summary::after { content: ""; flex: none; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; translate: 0 -2px; }
+details.round[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+details.round > summary:hover { background: var(--same-bg); }
+details.round > summary h3 { margin: 0; font-size: 1.05rem; }
+details.round > summary span { flex: none; color: var(--muted); font-size: 0.88rem; }
+.q { border-block-start: 1px solid var(--line); padding-block: 18px 8px; }
+.round:not(details) h3 + .q { border-block-start: 0; padding-block-start: 0; }
+.q:target { margin-inline: -22px; padding-inline: 22px; background: var(--accent-soft); outline: 0; }
+.q:last-child:target { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.q p { margin-block: 0 8px; }
+.q p:is(.advice, .answer, .touches, .replaces) { padding-inline-start: 5.4rem; position: relative; }
+.q p:is(.advice, .answer, .touches, .replaces) > b:first-child { position: absolute; inset-inline-start: 0; color: var(--muted); font-size: 0.88rem; font-weight: 400; line-height: 2.1; }
+.q p.answer { color: var(--strong); }
+.q p.answer > b:first-child { color: var(--accent); font-weight: 600; }
+.q p.replaced { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--edit-bg); color: var(--edit-ink); font-size: 0.88rem; }
+.who { display: inline-block; margin-inline-start: 2px; padding: 0 9px; border-radius: 999px; background: var(--same-bg); color: var(--same-ink); font-size: 0.8rem; line-height: 1.7; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin-block: 16px; scrollbar-width: thin; }
+table { inline-size: 100%; border-collapse: collapse; font-size: 0.96rem; line-height: 1.7; }
+th, td { text-align: start; vertical-align: top; padding: 14px 16px; border-block-end: 1px solid var(--line); min-inline-size: 5.5em; }
+th:first-child, td:first-child { min-inline-size: 0; }
+tbody tr:last-child > * { border-block-end: 0; }
+thead th { padding-block: 10px; color: var(--muted); font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
+.gate-status b { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; }
+tr[data-status="todo"] .gate-status b { background: var(--same-bg); color: var(--same-ink); }
+tr[data-status="pass"] .gate-status b { background: var(--new-bg); color: var(--new-ink); }
+tr[data-status="fail"] .gate-status b { background: var(--bad-bg); color: var(--bad-ink); }
+tr[data-status="blocked"] .gate-status b { background: var(--edit-bg); color: var(--edit-ink); }
+table.gates, .gates tbody { display: block; }
+.gates thead { display: none; }
+.gates tr { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: 8px; padding: 18px 22px; border-block-end: 1px solid var(--line); }
+.gates tr:last-child { border-block-end: 0; }
+.gates td { position: relative; grid-column: 2 / -1; min-inline-size: 0; padding: 0 0 2px; border: 0; color: var(--muted); font-size: 0.93rem; }
+.gates td:nth-child(1) { grid-area: 1 / 1; font-variant-numeric: tabular-nums; }
+.gates td:nth-child(2) { grid-area: 1 / 2; padding-block-end: 6px; color: var(--strong); font-size: 1.02rem; }
+.gates td.gate-status { grid-area: 1 / 3; }
+.gates td[data-label] { padding-inline-start: 5.4rem; }
+.gates td[data-label]::before { content: attr(data-label); position: absolute; inset-inline-start: 0; font-size: 0.86rem; line-height: 1.85; }
+.proof > summary { inline-size: fit-content; padding-block: 4px; color: var(--accent); cursor: pointer; }
+.proof > div { margin-block: 4px 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof code { background: none; padding: 0; }
+
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.stages li { position: relative; margin: 0; padding-block-start: 12px; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+.stages li::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 4px; border-radius: 2px; background: var(--same-line); opacity: 0.6; }
+.stages li:is(.done, .now)::before { background: var(--accent); opacity: 0.45; }
+.stages li.now { color: var(--strong); font-weight: 600; }
+.stages li.now::before { opacity: 1; }
+.stages li.skip::before { block-size: 0; border-block-start: 2px dashed var(--same-line); border-radius: 0; background: none; opacity: 1; }
+.skips { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 620px) {
+  .stages li:not(.now) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stages li.now { white-space: nowrap; }
+  .stages li:nth-child(n + 5).now span { position: absolute; inset-inline-end: 0; }
+}
+.talk { margin-block-end: 14px; }
+.talk summary { inline-size: fit-content; padding-block: 8px; color: var(--accent); cursor: pointer; }
+.talk .prompt { background: var(--surface); }
+.prompt { font-family: inherit; white-space: pre-wrap; max-inline-size: 72ch; }
+.prompt code { font: inherit; color: var(--ink); }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy button { min-block-size: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.copy button:hover { filter: brightness(1.12); }
+.draft { --scale: 0.7; margin: 16px 0 28px; padding: 0 16px 16px; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; }
+.draft figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.draft figcaption :is(a, code) { background: none; padding: 0; overflow-wrap: anywhere; }
+.draft button { margin-inline-start: auto; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--same-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; cursor: pointer; }
+.draft button:hover { border-color: var(--accent); color: var(--accent); }
+.screen { block-size: min(70vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.draft iframe { display: block; inline-size: calc(100% / var(--scale)); block-size: calc(100% / var(--scale)); scale: var(--scale); transform-origin: 0 0; border: 0; }
+.draft.full { --scale: 1; position: fixed; inset: 0; z-index: 1; max-inline-size: none; margin: 0; border: 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.draft.full .screen { block-size: auto; }
+
+pre.mermaid { margin-block-end: 8px; }
+.draft .alone { margin: 0; }
+.fallback { margin-block: 0 8px; padding: 10px 14px; background: var(--edit-bg); color: var(--edit-ink); border-radius: 10px; }
+.diagram { overflow-x: auto; margin-block: 16px; background: light-dark(#f4f5f7, #020617); border: 1px solid var(--line); border-radius: 14px; }
+.diagram img { inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; border: 0; border-radius: 0; }
+@media (pointer: coarse) {
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { min-block-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (width < 900px) {
+  .work { display: block; }
+  .work > header { border-inline-end: 0; padding: 10px 18px 0; }
+  .work > header > :not(nav) { margin-inline: 0; }
+  .work > header h1 { margin-block: 6px 4px; }
+  .work > header .meta { margin-block-end: 8px; }
+  header nav, header nav .open, header nav details[open] { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
+  header nav { margin-inline: -18px; padding: 4px 14px 10px; border-block-end: 1px solid var(--line); }
+  header nav:has(.open) { flex-wrap: wrap; }
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { flex: none; max-inline-size: 260px; min-block-size: 44px; padding-inline: 12px; }
+  header nav details, header nav details::details-content { flex: none; display: flex; }
+  header nav .open { order: 1; flex: 0 0 100%; margin: 4px 0 0; padding: 0; border: 0; }
+  header nav a.doc:has(.no) { padding-inline: 8px; }
+  header nav a.doc:has(.no) > span:not(.no) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header nav a.doc[aria-current="page"] { background: var(--same-bg); }
+  header nav p { flex: none; align-self: center; overflow: hidden; inline-size: 1px; block-size: 24px; margin: 0 8px; border-inline-start: 1px solid var(--same-line); white-space: nowrap; }
+  main { padding-block: 28px 48px; }
+  section { scroll-margin-block-start: 48px; }
+  h2 { font-size: 1.5rem; }
+  .lead { font-size: 1.1rem; }
+  .frame > div { grid-template-columns: minmax(0, 1fr); }
+  .draft { --scale: 0.5; padding: 0 12px 12px; }
+  .diagram img { min-inline-size: 680px; max-inline-size: none; }
+  .gates tr { grid-template-columns: 2.4rem minmax(0, 1fr) auto; padding: 16px; }
+  .gates td:nth-child(n + 3):not(.gate-status) { grid-column: 1 / -1; }
+}
+@media print {
+  .work { display: block; }
+  .work > * { overflow: visible; }
+  header nav, .back, .pager, .theme { display: none; }
+  section { content-visibility: visible !important; margin-block-end: 32px; }
+}
+</style>
+<script>
+const scheme = document.querySelector('meta[name="color-scheme"]')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => (scheme.content === 'light dark' ? systemDark.matches : scheme.content === 'dark')
+const restoreTheme = () => {
+  try {
+    const stored = localStorage.getItem('hamcache-color-scheme')
+    scheme.content = ['light', 'dark'].includes(stored) ? stored : 'light dark'
+  } catch {}
+}
+const remember = choice => {
+  const url = new URL(location.href)
+  try {
+    if (choice === 'system') localStorage.removeItem('hamcache-color-scheme')
+    else localStorage.setItem('hamcache-color-scheme', choice)
+    url.searchParams.delete('scheme')
+  } catch {
+    url.searchParams.set('scheme', choice)
+  }
+  try {
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  } catch {}
+}
+const linked = new URLSearchParams(location.search).get('scheme')
+let chosen = ['light', 'dark', 'system'].includes(linked) ? linked : null
+restoreTheme()
+if (chosen !== null) {
+  scheme.content = chosen === 'system' ? 'light dark' : chosen
+  remember(chosen)
+}
+const carry = event => {
+  const link = event.target.closest?.('a[href]')
+  if (!link || !/^https?:$/.test(location.protocol)) return
+  const url = new URL(link.href, location.href)
+  const choice = scheme.content === 'light dark' ? (chosen === 'system' ? 'system' : null) : scheme.content
+  if (choice === null || url.host !== location.host || (url.pathname === location.pathname && url.search === location.search)) return
+  url.searchParams.set('scheme', choice)
+  link.href = url.href
+}
+addEventListener('click', carry, true)
+addEventListener('auxclick', carry, true)
+document.addEventListener('DOMContentLoaded', () => {
+  const words = document.documentElement.lang.startsWith('th') ? ['เปลี่ยนเป็นธีมสว่าง', 'เปลี่ยนเป็นธีมมืด'] : ['Switch to the light theme', 'Switch to the dark theme']
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'theme'
+  const paint = () => {
+    button.title = words[isDark() ? 0 : 1]
+    button.setAttribute('aria-label', button.title)
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isDark() ? sun : moon}</svg>`
+  }
+  const announce = () => document.dispatchEvent(new Event('themechange'))
+  button.addEventListener('click', () => {
+    const target = isDark() ? 'light' : 'dark'
+    const isSystem = (target === 'dark') === systemDark.matches
+    chosen = isSystem ? 'system' : target
+    scheme.content = isSystem ? 'light dark' : target
+    remember(chosen)
+    announce()
+  })
+  const refresh = () => {
+    restoreTheme()
+    announce()
+  }
+  document.addEventListener('themechange', paint)
+  systemDark.addEventListener('change', announce)
+  addEventListener('storage', refresh)
+  addEventListener('pageshow', event => event.persisted && refresh())
+  document.querySelector('.top')?.append(button)
+  paint()
+})
+</script>
+</head>
+<body>
+<div class="work">
+<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2027-01-02">
+  <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
+  <h1>ช่วง 2: Request และ pm script</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2027-01-02</p>
+  <nav aria-label="หัวข้อในหน้านี้">
+    <a class="doc" href="../plan.html">แผนหลัก</a>
+    <p>แบ่งเป็น 9 phase</p>
+    <a class="doc" href="00-glass-lab.html"><span class="no plan">0</span><span>ช่วง 0: ตัวทดลอง Wails, กระจก และทรัพยากรเครื่อง<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="01-workspace.html"><span class="no plan">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="02-request.html" aria-current="page"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
+    <div class="open">
+    <a href="#frame">ภาพรวม</a>
+    <a href="#decisions">การตัดสินใจ</a>
+    <a href="#design">การออกแบบ</a>
+    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
+    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
+    <a href="#next" class="empty">ส่งมอบและขั้นต่อไป<span class="sr"> · ยังว่าง</span></a>
+    <details>
+    <summary>ข้อมูลประกอบ</summary>
+    <a href="#context" class="empty">บริบท<span class="sr"> · ยังว่าง</span></a>
+    <a href="#glossary" class="empty">คำศัพท์<span class="sr"> · ยังว่าง</span></a>
+    <a href="#units">งานย่อย</a>
+    <a href="#tests">การทดสอบ</a>
+    </details>
+    </div>
+    <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="07-mock-server.html"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="08-ai.html"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
+  </nav>
+</header>
+<main>
+
+<section id="frame">
+  <h2>ภาพรวม</h2>
+  <p class="lead">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/02-request.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/23</b></p>
+  <div class="frame">
+    <div><b>Goal</b><span>ใช้พิราบแทน Postman สำหรับงานส่ง request ประจำวันได้</span></div>
+    <div><b>Smallest change</b><span>ตัวส่ง HTTP และ GraphQL, การยืนยันตัวตน 12 แบบ, ค่าตั้งต่อ request, ตัวรัน pm script, หน้า Request แบบหลาย tab</span></div>
+    <div><b>Done check</b><span>ส่ง request ที่ใช้ pm script ตั้งตัวแปรและ pm.test กับ server ตัวอย่างของ axum-autodoc แล้วผลทดสอบถูกทุกข้อ</span></div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>การตัดสินใจ</h2>
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>การถามก่อนส่งค่าลับไป host ใหม่อยู่ในคำสั่งส่งเอง ไม่ใช่ให้หน้าจอถามก่อน: คำสั่งส่ง request และคำสั่งขอ token ถามผ่าน port <code>Consent</code> ทุกครั้งที่กำลังจะส่งค่าลับ, ไฟล์ที่เลือก หรือ certificate ไปที่ใหม่ รวม endpoint ที่ค้นเจอจาก discovery, หน้า login ใน browser และ <code>pm.sendRequest</code> ตอบไม่คือไม่ส่ง และ body ที่มีค่าลับหรือไฟล์ไม่ตาม redirect ไป host อื่น เว้นแต่เปิดค่า send_auth_to_other_hosts ซึ่งต้องถามใหม่เมื่อเปิด <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>packages/application</code> <code>packages/domain</code> <code>packages/net</code></span></li>
+    <li>Script ที่อ่านค่าลับได้ต้องได้รับอนุญาตก่อนส่งไป host ใหม่ ถามครั้งเดียวต่อ Collection, host และ Environment ทั้งตัว request เองและ <code>pm.sendRequest</code> เพราะ script ใส่ค่าลับลง request ได้โดยไม่ผ่าน {{ชื่อ}} ถ้าไม่มีค่าลับให้ script อ่านก็ไม่ถาม <span class="who">Claude</span> <span class="badge assumed">assumed</span> <span class="touches"><code>packages/domain</code> <code>packages/application</code></span></li>
+    <li>จัด commit เป็น branch ย่อยตามงานแบบ Git Flow แต่ละ branch rebase ก่อน แล้วรวมด้วย merge commit ของตัวเอง เส้นไม่ไขว้กัน <span class="who">ผู้ใช้</span> <span class="badge">ความจำโปรเจ็ค</span> <a href="../../../memory/git-flow.md"><code>.hamcache/memory/git-flow.md</code></a> <span class="touches"><code>CLAUDE.md</code> <code>tasks/branch-check.sh</code></span></li>
+    <li>เจ้าของยืนยันกติกาถามก่อนส่งค่าลับที่ Claude เลือกไว้: ถามก่อนส่งไป host ใหม่ และ script ที่อ่านค่าลับได้ถามครั้งเดียวต่อ Collection, host และ Environment <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/domain</code> <code>packages/application</code></span></li>
+  </ul>
+  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
+      <h3>เก็บสำเนา QuickJS ที่แก้ให้หยุดได้จริงไว้ที่ <code>packages/script/vendor/</code> ได้ไหม โดยเพิ่มข้อยกเว้นแคบ ๆ ในกฎโฟลเดอร์</h3>
+      <p><b>เลือกไว้:</b> ยกเลิก · เป็นเรื่องของฉบับ Rust</p>
+    </article>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 31 · Collection ตัวอย่าง จาก JSONPlaceholder ใน phase 2</h3>
+    <div class="q" id="q151">
+      <p><b>Q151</b> · ให้ผู้ใช้สร้าง Collection ตัวอย่างได้ไหม และใช้ API ไหน</p>
+      <p class="answer"><b>เลือก</b> เพิ่มใน phase 2 ให้สร้าง Example collection ได้ โดยใช้ API ของ JSONPlaceholder <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/ui</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q152">
+      <p><b>Q152</b> · Collection ตัวอย่างสร้างจากตรงไหน มีอะไรข้างใน และเกิดอะไรขึ้นเมื่อกด</p>
+      <p class="advice"><b>แนะนำ</b> เมนูสร้าง กับปุ่มในแถบข้างตอนยังไม่มี Collection</p>
+      <p class="answer"><b>เลือก</b> กดได้สองที่: รายการที่สามในเมนูสร้าง และปุ่มใต้คำว่ายังไม่มี Collection ได้ Collection ชื่อ JSONPlaceholder เป็นไฟล์ใน workspace เหมือน Collection ปกติ มี 3 โฟลเดอร์ 10 request: Posts (ดูรายการ ดูหนึ่งรายการ ดูความเห็น สร้าง แทนที่ แก้ชื่อ ลบ), Users (ดูรายการ ดูหนึ่งคน) และ Todos (งานที่เสร็จแล้วของผู้ใช้) มี Vars ชื่อ base_url, user_id, post_id มี pm.test ทุก request และมี script ที่ส่งค่าต่อไป request ถัดไป ชื่อเป็นภาษาอังกฤษ คำอธิบายเป็นภาษาของแอปตอนสร้าง สร้างแล้วกาง Collection และเปิด request แรก แต่ไม่ส่งอะไรออกเน็ตจนกว่าผู้ใช้กดส่ง ถ้ามีชื่อนี้แล้วเติมเลข 2 ไม่แตะ Environment และไม่ต้องใช้รหัส เอกสารของ Collection บอกว่า server นี้แค่ตอบเหมือนบันทึก แต่ไม่ได้บันทึกจริง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/ui/src/screens/request</code> <code>drafts/request.html</code></p>
+    </div>
+  </div>
+  <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
+  <ul>
+    <li>ยังต้องตรวจ: Visualizer แสดงหน้าเว็บใน WebKit หรือ WebView2 ซึ่งอาจต่อออกเน็ตล่วงหน้าจากลิงก์ preconnect หรือดาวน์โหลดจากเมนูคลิกขวา Download Linked File ช่วง 0 ต้องลองด้วยหน้า probe ว่าปิดทั้งสองทางได้</li>
+    <li>JSONPlaceholder ตอบ 200 กับ GET posts, comments, users, todos และ PUT, PATCH, DELETE ตอบ 201 กับ POST พร้อม id 101 โดยไม่ต้องใช้รหัส (ลองด้วย curl กับ <code>https://jsonplaceholder.typicode.com</code> วันที่ 2027-01-01)</li>
+  </ul>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
+</section>
+
+<section id="design">
+  <h2>การออกแบบ</h2>
+  <h3>โครงโฟลเดอร์แบบ Carbon</h3>
+  <p>โครงโฟลเดอร์ใช้ตาม <a href="../plan.html#q136">Q136 ถึง Q141</a> ตั้งแต่ไฟล์แรก โค้ดเป็น Hexagonal และมี Go module เดียวกับ TypeScript workspace ของ Bun</p>
+  <pre><code>packages/          วางแบน หนึ่งโฟลเดอร์ต่อหนึ่ง package และทุกโฟลเดอร์มี README
+  domain/          Go: กฎล้วน
+  application/     Go: use case และ port
+  store/ codec/    Go: adapter ช่วงนี้เพิ่ม net/ และ script/ ช่วงหลังเพิ่ม terminal/ loadgen/ mock/ mcp/
+  pirap/           Go: binary, การประกอบ และ Wails service ที่ครอบ application
+  icons/           TypeScript ชุดออกแบบชั้นล่าง: ไฟล์ svg กับชื่อไอคอน
+  themes/          TypeScript ชุดออกแบบชั้นล่าง: สี การไล่สี ธีมสว่างกับมืด
+  text/            TypeScript ชุดออกแบบชั้นล่าง: คำของทุกภาษา วันที่ ตัวเลข
+  components/      TypeScript ชุดออกแบบชั้นบน
+    src/button/             หนึ่ง component ต่อหนึ่งโฟลเดอร์
+    src/utilities/          ตัวช่วยที่ไม่ใช่ component ด้วยตัวเอง
+  ui/              TypeScript: หน้าจอ React
+    src/shell/              เมนูซ้าย แถบบน Footer
+    src/screens/git/        ส่วนวาด, model และสถานะของหน้า Git
+    src/shared/             ของที่หลายหน้าใช้
+e2e/               test ที่ข้าม package รวม layers และ folders
+tasks/             script ของ repository และ CI
+build/             ไฟล์ build ของ Wails รวมเลขรุ่นใน config.yml
+docs/              เว็บเอกสาร เผยแพร่แล้วที่ pirap.hamcache.work</code></pre>
+  <p>หน้าจอเรียก Go ได้ทางเดียวคือ Wails service ที่ครอบ <code>packages/application</code> ส่วน UI ที่ build แล้วต้องอยู่ใต้ <code>packages/pirap</code> ตอน compile เพราะ <code>go:embed</code> อ่านได้แค่ไฟล์ใต้โฟลเดอร์ของ package ตัวเอง</p>
+  <p>ตัวรัน script ทำงานใน process ลูก อยู่แยกจากตัวส่ง request ทุกคำสั่งที่ script ใช้ผ่านรายการที่อนุญาต จึงไม่มีทางอ่านไฟล์ในเครื่อง</p>
+  <p>Collection กับโฟลเดอร์มี Vars ซึ่งเป็น Key กับ Value ส่วน Environment เป็นของส่วนกลาง ชี้ที่ตัวแปรแล้วแก้ได้ทั้ง Vars ของ Collection และ Environment จากการ์ดเดียวกันทุกหน้า</p>
+  <p>แบบร่าง: <a href="../drafts/request.html">Request</a>, <a href="../drafts/collection.html">Collection, โฟลเดอร์ และการ์ดแก้ค่าตัวแปร</a>, <a href="../drafts/devtools.html">Footer bar, Cookies และ Dev Tools</a>, <a href="../drafts/history.html">History</a></p>
+</section>
+
+<section id="try">
+  <h2>ลองใช้</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+</section>
+
+<section id="verify">
+  <h2>หลักฐาน</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+</section>
+
+<section id="next">
+  <h2>ส่งมอบและขั้นต่อไป</h2>
+  <p class="empty-note">ยังว่าง · จะมีในขั้นส่งมอบ</p>
+</section>
+
+<section id="context">
+  <h2>บริบท</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="glossary">
+  <h2>คำศัพท์</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="units">
+  <h2 id="units-title">งานย่อย</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="units-title">
+  <table>
+    <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>สร้างตัวส่ง HTTP และ GraphQL, body แบบ JSON, form, multipart พร้อมไฟล์แนบ และ binary, cookies และค่าตั้งต่อ request (รุ่น HTTP, timeout, proxy, redirect, TLS และ mutual TLS) กับการยืนยันตัวตน 12 แบบตาม Q47 ก่อนอย่างอื่นให้ตรวจว่าตัวส่ง HTTP ปิด TLS บางรุ่นและเลือก cipher ได้แค่ไหน ไฟล์แนบต้องเป็นไฟล์ที่ผู้ใช้เลือกเอง หยุด request ที่กำลังวิ่งได้ทันที: HTTP/1.1 ปิดการเชื่อมต่อ ส่วน HTTP/2 ยกเลิกเฉพาะ stream ของ request นั้น เก็บ token ของ OAuth2, cookie และค่าลับในช่อง Auth ลง <code>*.secret</code> และจำว่าผู้ใช้ส่งค่าลับแต่ละตัวไป host ไหน</td><td>ไม่มี</td><td><code>packages/net</code>, <code>packages/application</code>, <code>packages/store</code>, <code>e2e</code></td><td><code>auth</code>, <code>body</code>, <code>settings</code>, <code>cancel</code> และ <code>hosts</code> ผ่านกับ server ทดสอบในเครื่องทุกแบบ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>ตัวรัน pm script ใน process ลูก พร้อม library ที่ตกลง ใช้ engine ที่ช่วง 0 เลือกจากการวัด จำกัดเวลาและหน่วยความจำ script ที่ค้างหยุดได้ด้วยการปิด process ลูก ไม่มีทางเข้าถึงไฟล์ ค่าที่ script ตั้งทุกระดับลง <code>*.local</code> ส่วนค่าที่ชื่อหรือรูปแบบคล้ายรหัสติดป้ายลับและลง <code>*.secret</code> ปิดการรัน script ต่อ request ได้ และรันตามลำดับ Collection, โฟลเดอร์, request</td><td>1</td><td><code>packages/script</code>, <code>packages/domain</code>, <code>packages/application</code></td><td><code>pm_api</code> และ <code>sandbox</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>หน้า Request ตามร่างทั้ง 7 แท็บ: Params, Auth, Headers, Body, Script, Settings, Docs, ปุ่มส่งที่สลับเป็นหยุดแยกตาม tab (Q57, Q58), เปิดหลาย tab, ร่าง, ปิด tab ที่มีร่าง, เปิดแอปใหม่แล้ว tab ยังอยู่ และชุด tab แยกตามเมนู รวมชุด header ที่บันทึกไว้ และ schema ของ GraphQL ที่ใช้เติมคำใน query ส่วนหน้าของ Collection กับโฟลเดอร์อยู่ในข้อ 13</td><td>1, 2</td><td><code>packages/ui</code>, <code>packages/store</code></td><td><code>tabs</code>, <code>request_config</code> และ <code>send_stop</code> ผ่านใน UI test ที่ไม่เปิดหน้าต่างบนจอ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>autocomplete ของ pm จากไฟล์ชนิดข้อมูลตาม <a href="../plan.html#q954">Q954</a>, ตัวแปรใน {{ }} และ snippet กับ History tab Request ส่วนการ์ดของตัวแปรอยู่ในข้อ 12</td><td>2, 3</td><td><code>packages/ui</code>, <code>packages/script</code></td><td>ทุกคำสั่งที่ packages/script รองรับอยู่ในรายการ และไม่มีคำสั่งที่ไม่รองรับ และ secret_leak ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>ช่องค้นหา ⌘K: หา request, Environment และรายการที่เปิดล่าสุด ช่วงหลังเพิ่มชนิดของตัวเอง</td><td>3</td><td><code>packages/application</code>, <code>packages/ui</code></td><td><code>search</code> ผ่าน: หาเจอจากชื่อและ URL บางส่วน และไม่ค้นในค่าลับ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>แถบข้างเป็น tree ตาม Q80: สร้าง เปลี่ยนชื่อ ย้าย ทำซ้ำ และลบ Collection, โฟลเดอร์ และ request จากเมนูคลิกขวาและคีย์บอร์ด ลากจัดลำดับแล้วจำตำแหน่งตาม Q82 การลบถามก่อน และบันทึกใน History ย้ายหรือทำซ้ำข้าม Collection ต้องพาตัวแปรของ Collection เดิมที่ request ใช้ไปด้วยตาม Q75</td><td>3</td><td><code>packages/application, packages/store, packages/ui</code></td><td><code>collections</code> และ <code>tree_order</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td><code>pm.vault</code> และ package ภายนอกตาม Q63: คำถามครั้งแรก, <code>vault.secret</code>, ดาวน์โหลดจาก npm กับ jsr แบบระบุรุ่น, <code>packages.lock.yaml</code> และเพดาน 50 MB ตรวจก่อนว่าตัวรัน script โหลด package รูปแบบที่ npm กับ jsr แจกได้ ร่างหน้าต่างถามให้ผู้ใช้ดูก่อนสร้าง</td><td>2, 3</td><td><code>packages/script, packages/application, packages/store, packages/net, packages/ui</code></td><td><code>vault</code> และ <code>packages</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>8</td><td><code>pm.visualizer</code> กับแท็บ Visualize ตาม Q63 ใช้ผลของ webview จากช่วง 0 ร่างแท็บและคำถามเปิด host ให้ผู้ใช้ดูก่อนสร้าง</td><td>2, 3</td><td><code>packages/script, packages/ui</code></td><td><code>visualizer</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>9</td><td>ออกรุ่น 0.2.0: เลขรุ่น, CHANGELOG, ตัวติดตั้งของสามระบบ และเปลี่ยนภาพ คำบรรยาย กับป้ายของหน้า docs ที่ช่วงนี้สร้าง แล้วรัน <code>tasks/doc-shots.sh</code> ถ่ายทุกภาพใหม่ รวมภาพของช่วง 1 เพราะ Footer อยู่ทุกหน้า</td><td>4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21</td><td><code>build/config.yml, CHANGELOG.md, docs/</code></td><td>release-check ผ่าน และหน้า docs ของช่วงนี้ไม่มี planned</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>10</td><td>คำเตือนก่อนบันทึกรหัสใน Header, Params, URL และ Body ทุกแบบ กับ Header และตัวแปรของ Collection, โฟลเดอร์ และ global ตาม Q70 รวมการบันทึกจากหน้าต่างปิด tab ต่อจากตัวตรวจของช่วง 1 รวมช่องที่เหลือที่ใส่ตัวแปรได้: proxy, URL เริ่มต้นใน Presets, ช่องเพิ่มเติมของ OAuth 2.0 และชุด header ที่บันทึกไว้ รหัสผ่านของ proxy เก็บใน *.secret เสมอเหมือนช่อง Auth ส่วน script, Docs และคำอธิบายซึ่งใส่ตัวแปรไม่ได้ ให้เตือนพร้อมบอกบรรทัดตาม Q74 ร่างแถวที่ย้ายเองไม่ได้ในหน้าต่างเตือนให้ผู้ใช้ดูก่อนสร้าง</td><td>3, 6, 12, 13</td><td><code>packages/application, packages/ui</code></td><td><code>save_guard_request</code> ผ่าน และตรงกับร่าง request สถานะเตือนก่อนบันทึกรหัส, ย้ายรหัสแล้ว และบันทึกตามเดิมแล้ว</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>11</td><td>คำสั่งแก้ตัวแปรทีละตัวในชั้น application ตาม Q111, Q114 และ Q115: อ่านค่าของ Vars กับ Environment พร้อมที่มาของค่าที่ใช้จริง, บันทึกเฉพาะตัวแปรนั้นลง collection.yaml, Environment หรือ global, ชื่อที่เป็นค่าลับที่ใดก็ตามใน workspace เป็นค่าลับในช่องที่เพิ่มด้วย และถามก่อนทับค่าปกติ, ค่าลับลง *.secret ก่อนไฟล์อื่น, ตัวตรวจรหัสตาม Q70, ล้างค่าจาก script ของช่องที่พิมพ์ทับ, แปลง Vars เป็นข้อความกับกลับโดยป้ายลับไม่หาย, เลิกทำ, ไม่แตะร่างที่ค้างอยู่ และ History ลำดับการหาค่าใช้ของเดิมใน packages/domain ตาม Q75 และ Q110 ทำขนานกับข้อ 1 ได้</td><td>ไม่มี</td><td><code>packages/application, packages/store, packages/domain</code></td><td>edit_variable ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>12</td><td>การ์ดของตัวแปรที่แก้ได้สามช่องตาม Q208 ของช่วง 3 คือ Environment, Vars ของ Collection และ Global กับกติกาอื่นตาม Q99, Q110, Q111 และ Q114 ใช้ส่วนประกอบเดียวกันทุกช่องที่ใส่ตัวแปรได้ในหน้า Request: URL, Params, Headers, Auth, Body, GraphQL variables และ Settings กับชุด header ที่บันทึกไว้ ซึ่งมีช่อง Environment กับ Global เพื่อให้หน้า Collection กับช่วงหลังใช้ต่อได้ แทนสถานะชี้ที่ตัวแปรในแบบร่าง request ซึ่งยังเป็นการ์ดค่าเดียว ด้วยการ์ดนี้</td><td>3, 11</td><td><code>packages/ui, packages/application, packages/store, drafts/request.html</code></td><td>variable_card และ variable_edit ส่วนของหน้า Request กับชุด header ผ่าน และตรงกับร่าง collection ทั้ง 13 สถานะของการ์ด</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>13</td><td>หน้าของ Collection กับโฟลเดอร์ตาม Q95, Q97, Q98, Q104, Q109, Q112, Q115 และ Q116: Collection 9 แท็บ (Overview พร้อมเอกสาร Markdown, Headers, Vars, Auth, Script, Presets, Proxy, Client Certificates, Secrets) และโฟลเดอร์ 6 แท็บ (Headers, Vars, Auth, Script, Docs, Settings) รวมการแก้ตารางแบบข้อความ, การ์ดจากข้อ 12 และ Markdown Editor จากข้อ 14 ในหน้านี้, ผลของค่าตั้งกับ request ที่ส่งจริง, ที่อยู่ไฟล์ certificate ใน certificates.local ที่ย้ายและลบตาม Collection พร้อมสงวนชื่อ certificates, การจำ host ที่เคยส่ง certificate แต่ละแถวต่อจากข้อ 1 ตาม Q118 และตัวเลือก รับจากโฟลเดอร์หรือ Collection ของ Proxy ในแท็บ Settings ของ request ลองก่อนว่าตัวแสดง Markdown ใน webview กันการโหลดรูปและการเรียกอินเทอร์เน็ตจากเอกสารได้ แบบร่าง collection ผู้ใช้อนุมัติแล้วเมื่อ 2026-12-31</td><td>1, 2, 3, 6, 12, 14</td><td><code>packages/domain, packages/store, packages/net, packages/application, packages/ui</code></td><td>collection_page, collection_settings, variable_levels และ variable_edit กับ markdown_editor ส่วนของหน้า Collection กับโฟลเดอร์ผ่าน และตรงกับร่าง collection ทั้ง 13 สถานะของ Collection กับ 7 สถานะของโฟลเดอร์</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>14</td><td>Markdown Editor ตาม Q106 และ Q107 เป็นส่วนประกอบเดียวจากช่องเขียนโค้ดกับตัวแสดง Markdown ใช้ใน Docs ของ Request, Collection และโฟลเดอร์ เพิ่มสถานะแก้ Docs ในแบบร่าง request ให้ผู้ใช้ดูก่อนสร้าง</td><td>3</td><td><code>packages/ui, drafts/request.html</code></td><td>markdown_editor ส่วนของหน้า Request ผ่าน และตรงกับสถานะแก้ Docs ที่เพิ่มในร่าง request</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>15</td><td>หัวข้อ Inspired by ในหน้า Why Pirap ของเว็บ Docs ตาม Q108 ร่างข้อความ: "Pirap is inspired by Postman and Bruno. It is an independent project, not affiliated with or endorsed by either. Postman and Bruno are trademarks of their owners." ตรวจข้อกำหนดการใช้ชื่อของ Postman ก่อนเผยแพร่ ข้อความนี้อยู่ในหน้า Why แล้ว เหลือตรวจข้อกำหนดการใช้ชื่อ</td><td>ไม่มี</td><td><code>docs/guide/why.md</code></td><td>bun run build ใน docs/ ผ่าน และหน้า Why มีข้อความนี้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>16</td><td>ปุ่ม Cookies กับปุ่ม Dev Tools ในแถบล่างที่ช่วง 1 สร้างไว้ วางต่อจากปุ่ม branch ตาม Q187 ของช่วง 3: ปุ่ม Cookies ขึ้นเมื่อข้อ 18 เสร็จ และปุ่ม Dev Tools ขึ้นเมื่อข้อ 17 เสร็จ ส่วนกติกาอื่นของแถบล่างตาม Q188 ของช่วง 3, Q125 และ Q128 ถึง Q131 สร้างแล้วตั้งแต่งานข้อ 5 ของช่วง 1</td><td>ไม่มี</td><td><code>packages/ui, drafts/, docs/guide/git.md, docs/guide/first-steps.md</code></td><td>footer ผ่าน และตรงกับร่าง devtools สถานะปิดอยู่, เลือก branch, เปิดหน้าตั้งค่า และยังไม่เปิด workspace</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>17</td><td>แผง Dev Tools กับแท็บ Console และ Network ตาม Q120 และ Q121: ปุ่มใน Footer กับ ⌥⌘I, ปรับและจำความสูงกับแท็บ, รายการในหน่วยความจำที่มีเพดาน, ปิดค่าลับด้วย Redactor ก่อนเก็บ, กรอง ค้น ล้าง คัดลอก, ไปที่บรรทัดของ script และเปิด request จาก Network แท็บ Performance เป็นข้อ 20 ส่วน Terminal ไม่แสดงในช่วงนี้</td><td>1, 2, 3, 16</td><td><code>packages/application, packages/script, packages/net, packages/store, packages/ui</code></td><td>dev_tools และ dev_tools_log ผ่าน และตรงกับร่าง devtools สถานะ Console กับ Network ทั้ง 5</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>18</td><td>หน้าต่าง Cookies ตาม Q126 และ Q127: ปุ่มใน Footer, รายการแยกตาม domain, ค้น, ดูค่า, เพิ่ม, แก้, ลบพร้อมเลิกทำ, ไม่รับ Domain ที่หลายเว็บใช้ร่วมกัน และให้ลิงก์ไปหน้า Cookies ในหน้า Request เปิดหน้าต่างนี้ แก้คำในร่าง request ให้ตรง ถ้าต้องเพิ่ม library ให้ดู licence.md ก่อน</td><td>1, 2, 3, 16</td><td><code>packages/ui, packages/net, packages/store, packages/application, drafts/request.html</code></td><td>cookie_jar และ cookies ผ่าน และตรงกับร่าง devtools สถานะ Cookies ทั้ง 6</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>19</td><td>เรียงเมนูซ้ายเองตาม Q134 และ Q135: ลากวางพร้อมเส้นบอกจุดวาง, ⌥↑ กับ ⌥↓, เมนูคลิกขวาพร้อมกลับเป็นลำดับเดิม, เรียงได้ 7 เมนูตาม Q344 ของช่วง 7 โดย Mock Server (⌘8) กับ MCP (⌘9) อยู่กับที่, จำลำดับในค่าของแอป และให้ ⌘1 ถึง ⌘7 กับรายการใน View ตามลำดับที่เห็น หน้า docs ที่บอกว่า ⌘7 เปิด Git ต้องบอกว่าเป็นลำดับเริ่มต้น</td><td>16</td><td><code>packages/ui, packages/domain, packages/application, packages/store, docs/guide/commit.md</code></td><td>menu_order และ menu_order_saved ผ่าน และตรงกับร่าง devtools สถานะลากเรียงเมนู กับคลิกขวาที่เมนู</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>20</td><td>แท็บ Performance ใน Dev Tools ตาม Q122 และ Q150: CPU, หน่วยความจำกับค่าสูงสุด, เวลาที่เปิดมา และกราฟ CPU 60 วินาที วัดผ่าน port ในชั้น application และหยุดวัดเมื่อแท็บไม่ได้เปิด ค่าต้องรวม process ของ webview ที่ WebKit แยกออกไป จึงต้องตรวจก่อนว่าหา process เหล่านั้นได้อย่างไร</td><td>17</td><td><code>packages/application, packages/store, packages/ui</code></td><td>app_usage และ app_usage_tab ผ่าน และตรงกับร่าง devtools สถานะ Performance</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>21</td><td>Collection ตัวอย่างจาก JSONPlaceholder ตาม Q151 และ Q152: รายการในเมนูสร้างกับปุ่มตอนยังไม่มี Collection, 3 โฟลเดอร์ 10 request พร้อม Vars, pm.test, script ที่ส่งค่าต่อ และเอกสาร เพิ่มสถานะในแบบร่าง request ก่อนสร้าง แล้วบอกวิธีใช้ในหน้า docs</td><td>3, 6</td><td><code>packages/application, packages/ui, packages/text, e2e, drafts/request.html, docs/guide</code></td><td>example_collection ผ่าน: ทุก request ในตัวอย่างส่งกับ server ในเครื่องแล้ว pm.test ผ่านหมด</td><td><span class="badge">todo</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="tests">
+  <h2 id="tests-title">การทดสอบ</h2>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/23</b></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
+  <table>
+    <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
+    <tbody>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>ส่ง request และ pm script กับ server จริงได้ถูก</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestRequestScript</code> กับ server ตัวอย่างของ axum-autodoc</td><td>ตัวแปรส่งต่อข้าม request และผล <code>pm.test</code> ตรงที่คาดทุกข้อ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>pm script ให้ผลเหมือน Postman</td><td>integration</td><td><code>go test ./packages/script/... -run TestPmApi</code> เทียบกับผลที่บันทึกจาก Newman ด้วย script ชุดเดียวกัน</td><td>ชื่อ test และผลผ่านหรือไม่ผ่านตรงกันทุก script คำสั่งที่ไม่รองรับแจ้งชื่อและบรรทัด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>script ทำร้ายเครื่องไม่ได้</td><td>integration</td><td><code>go test ./packages/script/... -run TestSandbox</code> ลองอ่านไฟล์ วนไม่จบ และกินหน่วยความจำ</td><td>ทุกแบบถูกหยุดด้วยข้อความที่อ่านรู้เรื่อง แอปยังทำงานต่อ และไม่เหลือ process ลูกที่กิน CPU ค้าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>tab, ร่าง และการยืนยันตัวตนทำงานครบ</td><td>ui</td><td><code>bun run --filter @pirap/ui test tabs search variable_card request_config send_stop badges</code>, <code>go test ./packages/net/... -run 'Test(Auth|Body|Settings|Cancel)'</code> และ <code>go test ./packages/application/... -run TestHosts</code></td><td>ผ่านทุกข้อ รวม Auth ทั้ง 12 แบบกับ server ที่ตรวจลายเซ็นจริง, ค่าทุกตัวในแท็บ Settings มีผลและคืนค่าเริ่มต้นได้, แถวที่ปิดไม่ถูกส่ง, แก้แบบข้อความแล้วได้ตารางเดิม, กดส่งแล้วปุ่มเป็นหยุดจนได้คำตอบหรือเกิด error, กดหยุดแล้ว server เห็นการเชื่อมต่อปิด (HTTP/1.1) หรือ stream ถูกยกเลิก (HTTP/2) ภายใน 1 วินาที คำตอบที่มาทีหลังไม่แสดง script หลังคำตอบไม่รัน และ History บันทึกว่าผู้ใช้หยุด, ดับเบิลคลิกที่ปุ่มส่งหรือปุ่มหยุดนับเป็นครั้งเดียว แม้คำตอบมาเร็วกว่า 0.4 วินาที, ⌘↩ ส่งและ ⌘. หยุด, ปิด tab ที่กำลังส่งเท่ากับหยุด, สลับ branch แล้ว request ที่กำลังส่งทำต่อจนจบและคำตอบอยู่กับ tab ของ branch เดิม, tab กับร่างกลับมาครบหลัง kill แอปและหลังสลับ branch กลับ, ปิด tab ที่มีร่างถามก่อน, ปุ่มไม่ขยับและมีคำเตือนว่าปลายทางอาจได้รับ request แล้ว, tab อื่นส่งและหยุดได้แยกกัน, header ที่พิราบเติมปิดได้, การจำ host แยกตาม workspace, Environment, ตัวแปร และ port, การ์ดของตัวแปรแสดงค่าของ Environment ที่ใช้และเปลี่ยนตามเมื่อสลับ, ค่าใน <code>*.local</code> มาก่อน YAML, ค่าลับซ่อนจนกดปุ่มตา, ตัวแปรที่ไม่มีค่าแจ้งว่าไม่มี, สลับเมนูแล้วไม่เห็น tab ของเมนูอื่น คำเตือนเมื่อข้าม TLS และไม่ส่งไฟล์ในเครื่องที่ผู้ใช้ไม่ได้เลือก ไฟล์ที่ถูกแก้จากที่อื่นตอนมีร่างขึ้นป้ายกับปุ่มเลือก ร่างบนหน้าจอตรงหลังสลับ branch, GraphQL ส่ง query กับ variables และแสดง errors ถูก และ History บันทึกการเปิดดูกับ copy ค่าลับจากการ์ดโดยไม่มีค่า</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>ของเดิมไม่พัง หน้าจอตรงร่าง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, เปิดแอปเทียบร่าง request ทั้ง 7 แท็บและทุกแบบของ Auth กับ Body, ร่าง collection ทุกสถานะยกเว้นปุ่มแชร์กับสร้างเอกสาร (ช่วง 3), ร่าง devtools ยกเว้น Terminal (ช่วง 3) และ History tab Request ยกเว้น SSE, WebSocket, webhook และ script จาก import, ปุ่ม Import และการวาง cURL (ช่วง 3), เมนู Flows (ช่วง 4) กับสถานะที่ AI แก้ (ช่วง 6), <code>hamcache:review</code> และ <code>comments.py --check</code></td><td>exit 0 ไม่มีสถานะที่ขาด และไม่มีข้อค้างระดับกลางขึ้นไป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>token จาก script, OAuth2, cookie และช่อง Auth ไม่ลงไฟล์ที่เข้า git</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestSecretLeak</code> เพิ่มทางเข้าทั้งสี่ทาง</td><td>ค่าที่ติดป้ายลับทีหลังไม่แสดงเมื่อเปิด History เดิม header ของ Basic auth ถูกปิด login token ที่ script ตั้งอยู่ใน <code>*.secret</code>, <code>order_id</code> อยู่ใน <code>*.local</code> และลง YAML หลังกดบันทึกลง Environment เท่านั้น token ที่ตั้งชื่อไม่คล้ายรหัสไม่พบใน index และไม่พบค่าลับที่อื่น ทั้งระดับ Environment, Collection และ global ยกเว้นรายการ History ที่เขียนก่อนติดป้าย ซึ่งไฟล์ยังมีค่าแต่หน้าจอต้องปิด (ทาง MCP ตรวจในช่วง 6)</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>autocomplete กับ snippet ช่วยเขียนได้จริง และค่าจาก Collection ลงถึง request</td><td>ui</td><td>bun run --filter @pirap/ui test autocomplete inherit collections tree_order กับ pm, ตัวแปร, snippet, query ของ GraphQL, Auth ที่สืบจาก Collection กับโฟลเดอร์, No Auth และ script สามระดับ</td><td>รายการตรงกับที่ packages/script รองรับทุกคำสั่ง เลือกด้วยคีย์บอร์ดได้ snippet ที่แทรกรันผ่าน Auth ที่สืบทอดกับ No Auth ถูกต้อง script รันตามลำดับ Collection, โฟลเดอร์, request และย้ายหรือลบแล้วไฟล์ตรงกับแถบข้าง ย้าย request ที่ใช้ <code>{{x_api_key}}</code> ไป Collection ที่มีชื่อนี้เป็นค่าอื่นอยู่แล้ว server ยังได้ค่าเดิม ลากด้วยเมาส์กับ ⌥↑ ⌥↓ ได้ลำดับเดียวกัน ย้ายข้ามโฟลเดอร์ด้วย ย้ายไปที่… จากคีย์บอร์ดได้ผลเท่ากับลาก Escape ระหว่างลากแล้วไฟล์ไม่เปลี่ยน ชี้ค้างที่โฟลเดอร์ที่พับอยู่แล้วกาง ไม่มี request หรือโฟลเดอร์อยู่นอก Collection วางขณะ <code>collection.yaml</code> มีร่างค้างแล้วเปลี่ยนเฉพาะ <code>order</code> ลบ request แล้วปิดเฉพาะ tab ของมันและ tab ที่มีร่างอื่นยังอยู่ ปิดแล้วเปิดแอปหรือสลับ branch แล้วลำดับตรงกับไฟล์ ลำดับที่ชื่อขาดหรือเกินหลัง merge ยังเปิดได้ครบทุก request และเลิกทำแล้วไฟล์กลับเหมือนเดิมทุก byte</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>vault และ package ใช้ได้เหมือนตัวอย่างในเอกสารของ Postman และไม่เปิดช่องโหว่</td><td>integration</td><td>go test ./packages/script/... -run 'Test(Vault|Packages)' กับ registry จำลอง: ไม่อนุญาต, อนุญาต, checksum ไม่ตรง, ไม่ระบุรุ่น, package ใหญ่เกิน 50 MB, package ที่ลองอ่านไฟล์และออก network และ @team/ชื่อ ส่วน Newman ไม่มี vault จึงเทียบกับตัวอย่างในเอกสารแทน</td><td>ก่อนอนุญาตไม่มีค่าออกจาก vault และไม่มีการดาวน์โหลด ค่าใน vault ไม่พบใน index, History หรือ log แพ็กเกจที่ผิดถูกปฏิเสธพร้อมเหตุผล และตัวอย่างในเอกสารให้ผลตรง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้า Visualize แสดงผลได้ และหน้าเว็บในนั้นเข้าถึงค่าลับหรือ network เองไม่ได้</td><td>end-to-end</td><td>go test ./e2e/... -run TestVisualizer ใช้ template ของตัวอย่าง Postman และ template ที่ลองอ่านไฟล์ อ่านตัวแปร และส่งข้อมูลออก</td><td>ภาพตรงกับข้อมูลที่ pm.getData ส่ง server ภายนอกไม่ได้รับคำขอจนกว่าผู้ใช้เปิด host นั้น และไม่มีค่าลับในหน้า</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T10" data-status="todo"><td>T10</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./tasks/release-check.sh 0.2.0 และ ./tasks/package.sh 0.2.0 บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x64 ครบสามระบบและรุ่นต่ำสุดตรงกับ Q940, แอปเปิดได้หลังผ่านคำเตือนที่หน้า Install บอกไว้, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง ไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง และภาพหน้าต่างแอปทุกภาพที่ ตัวถ่ายภาพใน tasks/ ถ่ายมี Footer</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>รหัสที่พิมพ์ใน request ไม่ลงไฟล์ที่เข้า git โดยไม่ถาม และย้ายแล้ว request ยังส่งค่าเดิม</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestSaveGuardRequest</code> ใส่รหัสใน Header, Bearer ในแท็บ Headers, query, รหัสผ่านใน URL, JSON ที่มีอักขระ escape, form, multipart, GraphQL variables, body แบบข้อความกับ XML, <code>Basic</code> ที่เป็น base64 กับ <code>Cookie</code> ในแท็บ Headers, proxy, URL เริ่มต้นใน Presets, ช่องเพิ่มเติมของ OAuth 2.0, ชุด header ที่บันทึกไว้, script, Docs และ Header กับตัวแปรของ Collection, โฟลเดอร์ และ global บันทึกด้วยปุ่ม, ⌘S และจากหน้าต่างปิด tab แล้วส่งไป server ที่เก็บ byte ที่ได้รับ ก่อนและหลังย้าย ในทุก Environment รวมกรณีที่ staging มี <code>x_api_key</code> ของตัวเอง, กรณีที่ branch อื่นย้ายค่าชื่อเดียวกันไว้ใน <code>*.secret</code> แล้ว, <code>collection.yaml</code> มีร่างค้างอยู่ และ kill แอปหลังเขียนแต่ละไฟล์ในสามไฟล์</td><td>ทุกทางขึ้นคำเตือนก่อนเขียนไฟล์ ปุ่มย้ายเปลี่ยนเฉพาะส่วนที่เป็นรหัส server ได้ byte เดิมทุกช่อง และค่าอยู่ใน <code>*.secret</code> เท่านั้น ชื่อที่ซ้ำกับตัวแปรค่าอื่นในระดับใดก็ตามได้ชื่อใหม่ และค่าเดิมใน <code>*.secret</code> ไม่ถูกเขียนทับ หลัง kill เปิดใหม่แล้วค่าไม่หายและ request ยังส่งได้ ร่างของ <code>collection.yaml</code> ยังอยู่ รหัสใน script กับ Docs ขึ้นคำเตือนพร้อมเลขบรรทัดและไม่ถูกแก้เอง <code>{{ตัวแปร}}</code> และ <code>Bearer {{token}}</code> ไม่ถูกเตือน ค่าที่ติ๊กไม่ใช่รหัสอยู่ที่เดิมขณะที่ค่าอื่นย้าย ยกเลิกแล้วร่างยังอยู่และไฟล์ไม่เปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./tasks/perf.sh</code> ค่าของช่วงก่อนทั้งหมด และเพิ่ม: เวลาที่พิราบเพิ่มให้ request หนึ่งครั้งเทียบกับ client เปล่า, คำตอบ JSON 10 MB, เปิด 50 tab, tree 2,000 request และ pm script หนึ่งตัว</td><td>exit 0: เวลาที่เพิ่มต่อ request p95 ไม่เกิน 5 ms, แสดงคำตอบ 10 MB ไม่เกิน 1 วินาทีโดยหน้าจอไม่ค้างเกิน 100 ms, พิมพ์และเลื่อน p95 ไม่เกิน 16.7 ms, script p95 ไม่เกิน 20 ms และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T13" data-status="todo"><td>T13</td><td>Vars ของ Collection กับ Environment แยกกัน และค่าที่ส่งจริงมาจากระดับที่ถูก</td><td>end-to-end</td><td>go test ./e2e/... -run TestVariableLevels ตั้งชื่อตัวแปรเดียวกันครบทุกระดับใน Q75 ยกเว้น Flow ซึ่งช่วง 4 ทดสอบ แล้วลบทีละระดับ สลับ dev กับ staging และไม่เลือก Environment ส่งจากสอง Collection และจากโฟลเดอร์ซ้อนสองชั้น แล้วรัน pm.environment.set, pm.collectionVariables.set และ pm.globals.set</td><td>server ได้ค่าตามลำดับใน Q75 ทุกขั้น รวม Environment ชนะ Vars เมื่อชื่อตรงกัน Vars ของ Orders ไม่หลุดไป Collection อื่น สลับ Environment แล้ว Vars เท่าเดิม script เขียนลงระดับของมันใน *.local และค่าลับไม่พบใน index</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T14" data-status="todo"><td>T14</td><td>ชี้ที่ {{ตัวแปร}} แล้วแก้ค่าได้ทั้งสามช่องจากทุกจุด โดยค่าไม่หายและไม่ลงผิดที่</td><td>ui</td><td>go test ./packages/application/... -run TestEditVariable และ bun run --filter @pirap/ui test variable_edit เปิดการ์ดด้วยเมาส์และคีย์บอร์ดจาก URL, Params, Headers, Auth, Body, GraphQL variables, Settings, หน้า Collection และชุด header ที่บันทึกไว้ แก้ช่อง Vars แล้วช่อง Environment แก้ค่าลับ พิมพ์ค่าสั้นในช่องว่างของชื่อที่ตัวตรวจรหัสไม่รู้จัก เช่น refund_pin ซึ่งเป็นค่าลับในอีกช่อง และซึ่งเป็นค่าลับเฉพาะใน staging ขณะเลือก dev แล้วแก้ช่องที่มีค่าปกติของชื่อนั้นอยู่แล้ว พิมพ์รหัสในตัวแปรปกติแล้วเลือกแต่ละทาง รวมไม่ใช่รหัส เพิ่มตัวแปรที่ไม่มี ไม่เลือก Environment ค่าที่ script ตั้งไว้ในระดับเดียวกันกับช่องที่แก้และในระดับอื่น ค่าจากโฟลเดอร์ เลื่อนเมาส์ออกระหว่างแก้ คลิกข้างนอก Escape เลิกทำ ไฟล์อ่านอย่างเดียว ไฟล์ถูกแก้จากที่อื่น และมีร่างของไฟล์เดียวกันค้างอยู่ ทั้งที่แก้ตัวแปรอื่นและตัวแปรเดียวกัน</td><td>ทุกจุดที่มี Collection ได้การ์ดสามช่องเหมือนกัน และชุด header ได้สองช่องคือ Environment กับ Global บอกช่องที่ใช้อยู่ถูก และค่าจากที่อื่นแสดงเหนือช่อง บันทึกแล้วเปลี่ยนเฉพาะตัวแปรนั้นในไฟล์ของช่องนั้น request ถัดไปส่งค่าใหม่เมื่อช่องนั้นเป็นค่าที่ใช้จริง ไม่อย่างนั้นส่งค่าที่การ์ดแสดงว่าใช้อยู่ รวมค่าในร่าง ค่าจาก script หายเฉพาะระดับที่พิมพ์ทับและกลับมาเมื่อเลิกทำ ค่าลับรวม refund_pin ทุกกรณีอยู่ใน *.secret เท่านั้น ไม่พบใน index และเป็น *** ใน History ช่องที่มีค่าปกติอยู่แล้วถูกถามก่อนเขียน รหัสขึ้นคำเตือนก่อนเขียน และค่าที่ตอบว่าไม่ใช่รหัสไม่ถูกเตือนซ้ำ เลิกทำแล้วไฟล์เหมือนเดิมทุก byte บันทึกไม่ได้แล้วค่าที่พิมพ์ยังอยู่ และร่างที่ค้างไม่ถูกบันทึก ไม่หาย และไม่ขัดกับไฟล์</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T15" data-status="todo"><td>T15</td><td>ค่าตั้งในหน้า Collection กับโฟลเดอร์มีผลกับ request จริง และหน้าใช้ได้ครบทุกแท็บ</td><td>end-to-end</td><td>go test ./e2e/... -run TestCollectionSettings กับ server ที่ขอ client certificate, proxy จำลอง, server ที่ redirect ไป host อื่น และโฟลเดอร์ซ้อนสองชั้นที่ตั้ง header, Auth, Proxy และค่าเริ่มต้นต่างกัน ให้ script ตั้งแล้วล้างตัวแปรของ Collection สร้างและลบ request ที่ชื่อ certificates เปลี่ยนชื่อ Collection และใช้ {{ชื่อ}} ที่ตรงกับ host ของ certificate แล้ว bun run --filter @pirap/ui test collection_page เปิดทุกแท็บของ Collection กับโฟลเดอร์ แก้ทั้งแบบตารางและแบบข้อความ ซึ่งมีแถวค่าลับที่ปล่อยไว้ พิมพ์ทับ ลบ เปลี่ยนชื่อพร้อมค่าใหม่ และเปลี่ยนชื่อโดยปล่อย *** กับชื่อที่มี : หรือขึ้นต้นด้วย # ค่าที่มีหลายบรรทัด ขึ้นต้นด้วยเครื่องหมายคำพูด หรือมีช่องว่างหัวท้าย แถวที่ปิด และแถวที่มีคำอธิบาย บันทึก ปิด tab ที่มีร่าง และเปิดเอกสารที่มี script, รูปจากอินเทอร์เน็ต และลิงก์</td><td>header, Auth และ Proxy ใช้ของ request ก่อน แล้วโฟลเดอร์ชั้นในไปชั้นนอก แล้ว Collection และ header ที่ปิดไม่ถูกส่ง ค่าเริ่มต้นมีผลกับ request ใหม่เท่านั้น request ออกทาง proxy ที่ตั้งและยกเว้น host ที่ระบุ certificate ส่งเฉพาะ https กับ host ที่ตรงและไม่ตามไปหลัง redirect และ host ที่ส่งแล้วถูกจำไว้กับแถวนั้น ไฟล์หายแล้วไม่มี request ออกไป ที่อยู่ไฟล์ยังอยู่หลัง script ล้างค่า หลังเปลี่ยนชื่อ และหลังสร้างกับลบ request ชื่อ certificates ซึ่งได้ชื่อไฟล์อื่น และไม่มี {{ชื่อ}} ใดได้ที่อยู่ไฟล์ ที่อยู่ไฟล์ passphrase และรหัสผ่าน proxy ไม่พบใน index แท็บ Secrets บอกค่าที่ขาดครบหลัง clone ใหม่ แก้แบบข้อความโดยไม่เปลี่ยนอะไรแล้วไฟล์เหมือนเดิมทุก byte ค่าลับที่พิมพ์ทับหรือเปลี่ยนชื่อพร้อมค่าใหม่อยู่ใน *.secret เท่านั้น เปลี่ยนชื่อโดยปล่อย *** ถูกปฏิเสธพร้อมบรรทัด และเอกสารไม่รัน script หรือเรียกอินเทอร์เน็ตเอง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T16" data-status="todo"><td>T16</td><td>Markdown Editor เขียนเอกสารได้ครบโดยข้อความไม่เพี้ยน</td><td>ui</td><td>bun run --filter @pirap/ui test markdown_editor กดทุกปุ่มและคีย์ลัดทั้งตอนเลือกและไม่ได้เลือกข้อความ เลิกทำทีละครั้ง พิมพ์ภาษาไทย สลับสามมุมมอง ใช้แถบเครื่องมือด้วยคีย์บอร์ด และเปิดเอกสาร 200 KB จากทั้ง Request, Collection และโฟลเดอร์</td><td>ทุกปุ่มได้ Markdown ที่ถูกและเลิกทำแล้วข้อความเดิมกลับมา ตัวอย่างตรงกับข้อความล่าสุด บันทึกแล้วเปิดใหม่ได้ข้อความเดิมทุก byte และพิมพ์ในเอกสาร 200 KB แล้ว p95 ไม่เกิน 16.7 ms</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T17" data-status="todo"><td>T17</td><td>Footer อยู่ครบทุกเมนู ไม่ทำให้เมนูซ้ายล้น และเลขเวอร์ชันตรงกับแอป</td><td>ui</td><td>bun run --filter @pirap/ui test footer เปิดทุกเมนู หน้าเลือก workspace และหน้าต่างที่ต้องตอบ กดปุ่มตั้งค่า เลขเวอร์ชัน ปุ่ม GitHub ซึ่งใช้ตัวเปิด URL จำลอง และ ⌘, ทั้งด้วยเมาส์และคีย์บอร์ด ที่ขนาดหน้าต่างปกติและต่ำสุด และเปิดจากขนาดที่จำไว้ซึ่งเล็กกว่า 900 × 624 สองภาษา แล้วเปิดหน้าต่าง branch กด Esc กับฉากหลัง สลับสำเร็จ ให้ git ไม่ยอมสลับ และเปิดใน workspace ที่ไม่มี git กับชื่อ branch ยาว 200 ตัวอักษร</td><td>ปุ่มตั้งค่าอยู่ท้ายเมนูซ้าย ทุกทางเปิดหน้าตั้งค่าได้และปุ่มแสดงว่าเปิดอยู่ เลขตรงกับ build/config.yml หน้าเลือก workspace มีแค่ปุ่ม GitHub กับเลข ปุ่ม GitHub สั่งเปิด URL ที่ตรงกับ URL ของ repository ที่ตั้งไว้ หนึ่งครั้งต่อการกด กดผ่านหน้าต่างที่ต้องตอบไม่ได้ หน้าต่างที่จำไว้เล็กกว่าเปิดที่ 900 × 624 และที่ขนาดนั้น เมนูทั้ง 9 กับปุ่มตั้งค่าอยู่ในเมนูซ้ายครบและไม่ทับ Footer แถบบนไม่มีปุ่ม branch หน้าต่าง branch ปิดได้ผ่านปุ่มเท่านั้นหรือเมื่อสลับสำเร็จ อยู่ต่อพร้อมเหตุผลเมื่อ git ไม่ยอม โฟกัสกลับที่ปุ่ม และชื่อยาวไม่ดันปุ่มอื่นใน Footer</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T18" data-status="todo"><td>T18</td><td>Console กับ Network บอกครบ ไม่เผยค่าลับ และไม่ทำให้แอปช้า</td><td>end-to-end</td><td>go test ./e2e/... -run TestDevToolsLog ส่ง request ที่มี script พิมพ์ทุกระดับและพัง, pm.sendRequest, redirect, OAuth 2.0 และ server ที่ไม่เปิด โดยพิมพ์ค่าลับ ค่าที่บันทึกตามเดิม และค่าลับแบบ base64 กับ URL-encoded ลง console, header, query และ cookie แล้วพิมพ์ 100,000 ข้อความกับข้อความ 1 MB ค้นทุกไฟล์ใน workspace, โฟลเดอร์แอป และโฟลเดอร์ที่ webview เก็บข้อมูลของตัวเอง และเปลี่ยน workspace จากนั้น bun run --filter @pirap/ui test dev_tools เปิดปิด ปรับความสูง กรอง ค้น ล้าง เลือกข้อความแล้วคัดลอก และไปที่บรรทัด ด้วยเมาส์และคีย์บอร์ด แล้วกด ⌥⌘I ขณะมีหน้าต่างกลางจอและที่หน้าเลือก workspace</td><td>ทุก request มีหนึ่งแถวพร้อมที่มา สถานะ และเวลาที่ตรงกับ server ทุกข้อความมีบรรทัดที่ถูก ไม่พบค่าลับแบบใดทั้งในรายการ ข้อความที่คัดลอก และไฟล์ รายการไม่เกินเพดาน และว่างหลังเปลี่ยน workspace ข้อความจาก script ไม่ลงไฟล์ใด เลื่อนรายการเต็มเพดานแล้ว p95 ไม่เกิน 16.7 ms เปิดแอปใหม่แล้วแผงปิดและจำความสูงกับแท็บ ⌥⌘I ไม่ทำอะไรขณะมีหน้าต่างกลางจอหรือยังไม่เปิด workspace</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T19" data-status="todo"><td>T19</td><td>จัดการ cookie จากหน้าต่าง Cookies แล้วมีผลกับ request จริง และค่าไม่หลุด</td><td>end-to-end</td><td>go test ./e2e/... -run TestCookieJar กับ server ทดสอบที่ตั้ง แก้ และสั่งลบ cookie ทั้งแบบมีและไม่มีวันหมดอายุ, Path, Secure, ส่งไป subdomain, HttpOnly, SameSite, ค่าสั้นอย่าง 1 กับ th, csrf_token ที่มีค่า a7Kq2 ซึ่งสั้นแต่ชื่อคล้ายรหัส และ Domain เป็น co.th โดยให้ script พิมพ์ค่าเหล่านี้ลง Console แล้วเพิ่ม แก้ ลบ และเลิกทำจากหน้าต่าง ส่ง request จากสอง Collection และสอง Environment ปิดแอปแล้วเปิดใหม่ เปลี่ยน workspace และค้นค่าใน index, History, Console, Network กับ log จากนั้น bun run --filter @pirap/ui test cookies ทำทุกปุ่มด้วยเมาส์และคีย์บอร์ด กด Esc และฉากหลัง สองภาษา ที่ขนาดหน้าต่างปกติและต่ำสุด</td><td>server ได้ cookie ตรงกับที่หน้าต่างแสดงทุกครั้ง ไม่ได้ตัวที่ลบ หมดอายุ ผิด Path ผิด host หรือ Secure ผ่าน HTTP ยกเว้น localhost เลิกทำแล้วกลับครบ ไม่รับ co.th ทั้งสองทาง cookie ไม่ข้าม workspace แก้แล้ว HttpOnly กับ SameSite เหมือนเดิม ค่าใน Cookie กับ Set-Cookie เป็น *** ทุกตัว ค่าที่ยาวตั้งแต่ 8 ตัวอักษรและค่า a7Kq2 พบใน cookies.secret เท่านั้นและเป็น *** ใน Console และค่า 1 กับ th ไม่ทำให้สถานะ เวลา ขนาด หรือ URL ใน History กับ Network เพี้ยน หน้าต่างปิดได้ผ่านปุ่มเท่านั้นและโฟกัสกลับที่ปุ่ม Cookies</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T20" data-status="todo"><td>T20</td><td>ลำดับเมนูที่ผู้ใช้เรียงอยู่ครบหลังเปิดแอปใหม่ และเรียงได้โดยไม่ต้องลาก</td><td>ui</td><td>bun run --filter @pirap/ui test menu_order ลากขึ้น ลง ไปบนสุด ล่างสุด ผ่านปุ่มตั้งค่า และปล่อยนอกหน้าต่าง กด Esc ระหว่างลาก ขยับ 4 px แล้วปล่อย ใช้ ⌥↑ กับ ⌥↓ และเมนูคลิกขวาครบทุกคำสั่ง กด ⌘1 ถึง ⌘7 หลังเรียง แล้ว go test ./e2e/... -run TestMenuOrderSaved ใช้ไฟล์จริง ปิดแอปแล้วเปิดใหม่ เปลี่ยน workspace และอ่านไฟล์ค่าที่ไม่มีลำดับ มีชื่อซ้ำ ชื่อที่ไม่รู้จัก และขาดเมนู</td><td>ลำดับตรงกับที่วางทุกครั้ง และเหมือนเดิมหลังเปิดใหม่กับหลังเปลี่ยน workspace ปุ่มตั้งค่าอยู่ท้ายเสมอ Esc กับการขยับ 4 px ไม่เปลี่ยนลำดับ ⌘1 ถึง ⌘7 กับรายการใน View ตรงกับที่เห็น Mock Server กับ MCP อยู่กับที่ที่ ⌘8 กับ ⌘9 ไฟล์ทุกแบบได้เมนูที่เรียงได้ครบ 7 ไม่ซ้ำ และไม่มีไฟล์ใน workspace เปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T21" data-status="todo"><td>T21</td><td>ไฟล์ทุกแบบอยู่ถูกที่ และการวางผิดที่ทำให้ CI ไม่ผ่าน</td><td>integration</td><td><code>go test ./e2e/... -run 'Test(Folders|Layers)'</code> ตรวจรายชื่อไฟล์จาก <code>git ls-files --cached --others --exclude-standard</code> โดยข้ามไฟล์ที่ลบไปแล้ว และให้แต่ละกฎเจอตัวอย่างที่ผิด: โฟลเดอร์ชั้นนอกชื่อใหม่, ไฟล์แปลกที่ชั้นนอก, โฟลเดอร์ใหม่ใน <code>packages/ui/src</code>, script กับรูปใต้ <code>packages/</code>, package ที่ไม่มี README, package ที่ไม่อยู่ในตารางชั้น, component ที่เป็นไฟล์เดี่ยว, หน้าจอที่เป็นไฟล์เดี่ยว, svg ใต้ <code>packages/</code> ที่อยู่นอก <code>icons</code>, ไฟล์ภาษาใต้ <code>packages/</code> ที่อยู่นอก <code>text</code>, <code>application</code> ที่ import adapter และ <code>components</code> ที่เรียก Wails service</td><td>repository จริงผ่านทุกกฎ ตัวอย่างที่ผิดทุกตัวถูกจับพร้อมบอกชื่อไฟล์และที่ที่ควรอยู่</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T23" data-status="todo"><td>T23</td><td>Performance บอกค่าจริงของแอป และไม่ทำงานตอนไม่ได้เปิด</td><td>integration</td><td>go test ./e2e/... -run TestAppUsage วัดผ่านตัววัดจริงขณะ process ทำงานหนัก 5 วินาที เทียบกับเวลา CPU ที่เพิ่มขึ้นจาก ps -o time และหน่วยความจำจาก ps -o rss ของ process พิราบรวม process ของ webview ในช่วงเดียวกัน (บน Windows ใช้ค่าจาก Get-Process) แล้ว bun run --filter @pirap/ui test app_usage_tab ใช้ตัววัดจำลอง เปิดและปิดแท็บ และ ./tasks/perf.sh ดู window_idle_cpu</td><td>CPU เฉลี่ยใน 5 วินาทีต่างจากตัววัดของระบบไม่เกิน 10 จุด และหน่วยความจำต่างไม่เกิน 10% ปิดแท็บแล้วไม่มีการวัดเพิ่มและ CPU ตอนว่างไม่เกิน 1%</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T24" data-status="todo"><td>T24</td><td>สร้าง Collection ตัวอย่างแล้วส่งได้ทันทีทุก request และไม่มีอะไรออกเน็ตก่อนกดส่ง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestExampleCollection</code> และ <code>bun run --filter @pirap/ui test example_collection</code> กับ server ในเครื่องที่ตอบเหมือน JSONPlaceholder</td><td>สร้างจากเมนูและจากปุ่มด้วยเมาส์กับคีย์บอร์ดได้ผลเท่ากัน, ไฟล์อ่านกลับได้เท่าเดิมและไม่มีไฟล์นอก Collection เปลี่ยน, ทั้ง 10 request ส่งแล้ว pm.test ผ่านทุกข้อโดยใช้ตัวส่งและตัวรัน script จริง, สร้างซ้ำได้ชื่อเติมเลข 2 และของเดิมไม่เปลี่ยน, server ไม่ได้รับอะไรก่อนกดส่ง, คำอธิบายเป็นไทยหรืออังกฤษตามภาษาของแอป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module">
+const plain = text => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+const isThai = document.documentElement.lang.startsWith('th')
+const addCopyButton = text => {
+  const words = isThai
+    ? { copy: 'คัดลอก prompt', copied: 'คัดลอกแล้ว', failed: 'คัดลอกไม่ได้ เลือกข้อความให้แล้ว กดคัดลอกเอง' }
+    : { copy: 'Copy the prompt', copied: 'Copied', failed: 'Copying failed. The text is selected, so copy it yourself.' }
+  const row = document.createElement('p')
+  row.className = 'copy'
+  row.innerHTML = '<button type="button"></button><span role="status"></span>'
+  const [button, report] = row.children
+  button.textContent = words.copy
+  let timer = 0
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    report.textContent = ''
+    let isCopied = true
+    try {
+      await navigator.clipboard.writeText(text.textContent)
+    } catch {
+      getSelection().selectAllChildren(text)
+      isCopied = document.execCommand('copy')
+    }
+    report.textContent = isCopied ? words.copied : words.failed
+    if (isCopied) timer = setTimeout(() => (report.textContent = ''), 4000)
+  })
+  text.parentElement.before(row)
+}
+const work = document.querySelector('header[data-status]')
+const home = work?.querySelector('.back[href="../index.html"]') ?? null
+if (location.protocol === 'file:' && home !== null) {
+  const note = document.createElement('p')
+  note.className = 'back'
+  note.textContent = isThai
+    ? 'เปิดหน้าโปรเจ็คได้จาก history view: พิมพ์ /hamcache history ใน session ของโปรเจ็คนี้'
+    : "Open the project page from the history view: type /hamcache history in this project's session"
+  home.replaceWith(note)
+}
+const next = document.querySelector('#frame > details.talk[data-next]')
+if (work !== null && next !== null && work.dataset.status !== 'done' && work.dataset.handoff) {
+  const words = isThai
+    ? { title: 'ทำงานต่อ', lead: 'เปิด session ใหม่ในโปรเจ็คนี้ แล้ววาง prompt นี้' }
+    : { title: 'Resume', lead: 'Open a new session in this project and paste this prompt.' }
+  const section = document.createElement('section')
+  section.id = 'resume'
+  section.innerHTML = '<h2></h2><p class="lead"></p>'
+  section.querySelector('h2').textContent = words.title
+  section.querySelector('.lead').textContent = words.lead
+  section.append(next.querySelector('.prompt'))
+  next.remove()
+  document.querySelector('main').prepend(section)
+  const link = document.createElement('a')
+  link.href = '#resume'
+  link.textContent = words.title
+  const menu = work.querySelector('nav')
+  const list = menu.querySelector('.open') ?? menu
+  list.prepend(link)
+}
+for (const text of document.querySelectorAll('pre.prompt > code')) addCopyButton(text)
+const gates = [...document.querySelectorAll('tr[data-gate]')]
+const passed = gates.filter(row => row.dataset.status === 'pass').length
+for (const count of document.querySelectorAll('[data-gate-count]')) count.textContent = `${passed}/${gates.length}`
+for (const strip of document.querySelectorAll('[data-gate-pips]')) {
+  strip.replaceChildren(...gates.map(row => {
+    const pip = document.createElement('i')
+    pip.dataset.status = row.dataset.status
+    pip.title = `${row.dataset.gate} ${row.dataset.status}`
+    return pip
+  }))
+}
+for (const row of gates) {
+  const badge = document.createElement('b')
+  badge.textContent = row.dataset.status
+  row.querySelector('.gate-status')?.replaceChildren(badge)
+}
+const heads = [...document.querySelectorAll('#tests thead th')].map(head => head.textContent)
+for (const table of document.querySelectorAll('#tests table:has(tr[data-gate])')) table.classList.add('gates')
+for (const row of gates) {
+  const cells = [...row.cells]
+  if (cells.length !== 7) continue
+  for (const index of [2, 3, 4]) if (heads[index]) cells[index].dataset.label = heads[index]
+  const evidence = cells[6]
+  if (evidence.textContent.trim() === '') continue
+  const proof = document.createElement('details')
+  proof.className = 'proof'
+  proof.innerHTML = '<summary></summary><div></div>'
+  proof.firstChild.textContent = heads[6] ?? (isThai ? 'หลักฐาน' : 'Evidence')
+  proof.lastChild.append(...evidence.childNodes)
+  evidence.append(proof)
+}
+const rounds = [...document.querySelectorAll('#decisions > div.round:has(> h3):has(> .q)')]
+for (const round of rounds) {
+  const box = document.createElement('details')
+  box.className = 'round'
+  box.open = rounds.length === 1
+  const summary = document.createElement('summary')
+  const tally = document.createElement('span')
+  const many = round.querySelectorAll('.q').length
+  tally.textContent = isThai ? `${many} เรื่อง` : `${many} ${many === 1 ? 'decision' : 'decisions'}`
+  summary.append(round.querySelector('h3'), tally)
+  box.append(summary, ...round.childNodes)
+  round.replaceWith(box)
+}
+const alone = screen => {
+  const page = document.documentElement.dataset.page ?? ''
+  const source = screen.getAttribute('src') ?? ''
+  const path = page.startsWith('.hamcache/') ? plain(new URL(source, `file:///${page}`).pathname.slice(1)) : source
+  const note = document.createElement('p')
+  note.className = 'fallback alone'
+  const file = document.createElement('code')
+  file.textContent = path
+  note.append(
+    isThai
+      ? 'หน้านี้ถูกเปิดตรงๆ ในแผงของแอป จึงแสดงแบบร่างในกรอบนี้ไม่ได้ เปิดผ่านหน้าโปรเจ็ค หรือเปิดไฟล์ '
+      : 'This page was opened on its own in the app pane, so the draft cannot show in this frame. Open it from the project page, or open the file ',
+    file,
+  )
+  const frame = screen.closest('.screen') ?? screen
+  frame.replaceWith(note)
+}
+for (const figure of document.querySelectorAll('figure.draft')) {
+  const words = isThai ? ['ดูเต็มจอ', 'ปิด'] : ['Full view', 'Close']
+  const screen = figure.querySelector('iframe')
+  if (screen === null) continue
+  if (!['http:', 'https:', 'file:', 'about:'].includes(location.protocol) && !screen.hasAttribute('srcdoc')) {
+    alone(screen)
+    continue
+  }
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = words[0]
+  screen.inert = true
+  const toggle = isFull => {
+    figure.classList.toggle('full', isFull)
+    screen.inert = !isFull
+    document.documentElement.style.overflow = isFull ? 'hidden' : ''
+    button.textContent = words[isFull ? 1 : 0]
+    for (const other of [document.querySelector('header'), ...figure.parentElement.children]) if (other !== null && other !== figure) other.inert = isFull
+    if (!isFull) figure.scrollIntoView({ block: 'nearest' })
+  }
+  button.addEventListener('click', () => toggle(!figure.classList.contains('full')))
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && figure.classList.contains('full')) toggle(false)
+  })
+  figure.querySelector('figcaption').append(button)
+}
+for (const link of document.querySelectorAll('main a[href*="diagrams/"], main a[href*="drafts/"]')) link.target = '_blank'
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
+const sections = [...document.querySelectorAll('main > section')]
+const open = document.querySelectorAll('[data-ask="open"]').length
+const decided = document.querySelector('nav a[href="#decisions"]')
+let count = decided?.querySelector('.count') ?? null
+if (open > 0 && decided && count === null) {
+  count = document.createElement('span')
+  count.className = 'count'
+  decided.append(' ', count)
+}
+if (count !== null) {
+  if (open > 0) count.textContent = open
+  else count.remove()
+}
+if (open > 0) {
+  const badge = work?.querySelector('.meta .badge')
+  if (work?.dataset.status === 'done' && badge) {
+    badge.className = 'badge waiting'
+    badge.textContent = isThai ? `รอคุณตัดสิน ${open}` : `Waiting for you ${open}`
+  }
+}
+const drawn = new Map()
+for (const node of document.querySelectorAll('pre.mermaid')) {
+  drawn.set(node, node.textContent)
+  const reason = document.createElement('p')
+  reason.className = 'fallback'
+  const label = document.createElement('b')
+  label.textContent = isThai ? 'ใช้ Mermaid แทน archify เพราะ ' : 'Mermaid instead of archify because '
+  const missing = isThai ? 'ไม่ได้บันทึกปัญหาของ archify ไว้' : 'the archify problem was not recorded'
+  reason.append(label, node.dataset.archifyError?.trim() || missing)
+  node.after(reason)
+}
+const draw = async section => {
+  const nodes = section.querySelectorAll('pre.mermaid:not([data-processed])')
+  if (nodes.length === 0) return
+  const library = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').catch(() => null)
+  if (library === null) {
+    for (const node of nodes) {
+      if (node.nextElementSibling?.matches('.offline')) continue
+      const note = document.createElement('p')
+      note.className = 'fallback offline'
+      note.textContent = isThai ? 'วาดภาพไม่ได้เพราะโหลดตัววาด mermaid จากอินเทอร์เน็ตไม่ได้ ภาพจะขึ้นเมื่อเปิดหน้านี้ตอนต่ออินเทอร์เน็ต' : 'Not drawn: the mermaid library could not load from the internet. The drawing appears when this page is opened online.'
+      node.after(note)
+    }
+    return
+  }
+  const mermaid = library.default
+  mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' })
+  await mermaid.run({ nodes })
+}
+const docs = [...document.querySelectorAll('header nav a.doc')]
+const parts = docs.filter(link => link.querySelector('.no') !== null)
+const here = docs.findIndex(link => link.getAttribute('aria-current') === 'page')
+if (here >= 0) {
+  const at = parts.indexOf(docs[here])
+  const line = document.createElement('p')
+  line.className = 'where'
+  const said = document.createElement('span')
+  if (at < 0) said.textContent = isThai ? `แผนหลัก · แบ่งเป็น ${parts.length} phase` : `Main plan · ${parts.length} phases`
+  else {
+    const up = docs[0].cloneNode(true)
+    up.className = ''
+    line.append(up)
+    said.textContent = isThai ? `Phase ${at + 1} จาก ${parts.length}` : `Phase ${at + 1} of ${parts.length}`
+  }
+  line.append(said)
+  document.querySelector('main').prepend(line)
+}
+const pager = document.createElement('nav')
+pager.className = 'pager'
+pager.setAttribute('aria-label', isThai ? 'หัวข้อก่อนหน้าและถัดไป' : 'Previous and next section')
+document.querySelector('main').append(pager)
+const turn = section => {
+  const at = sections.indexOf(section)
+  const [back, ahead] = isThai ? ['ก่อนหน้า', 'ถัดไป'] : ['Previous', 'Next']
+  const following = here >= 0 && section.id === 'next' ? docs[here + 1] : undefined
+  const to = other => other && [`#${other.id}`, other.querySelector('h2').textContent]
+  const beyond = following && [following.getAttribute('href'), following.querySelector('.no + span').firstChild.textContent]
+  pager.replaceChildren(
+    ...[[to(sections[at - 1]), back], [beyond ?? to(sections[at + 1]), beyond ? (isThai ? 'Phase ถัดไป' : 'Next phase') : ahead]].flatMap(([other, word], side) => {
+      if (other === undefined) return []
+      const link = document.createElement('a')
+      const label = document.createElement('span')
+      link.href = other[0]
+      label.textContent = word
+      link.append(label, other[1])
+      link.classList.toggle('ahead', side === 1)
+      return [link]
+    }),
+  )
+}
+const show = section => {
+  for (const other of sections) {
+    if (other === section) other.removeAttribute('hidden')
+    else other.setAttribute('hidden', 'until-found')
+  }
+  for (const link of links) {
+    if (link.hash === `#${section.id}`) {
+      link.setAttribute('aria-current', 'true')
+      const fold = link.closest('details')
+      if (fold !== null) fold.open = true
+      link.parentElement.scrollTo({ left: link.offsetLeft - 60 })
+    } else link.removeAttribute('aria-current')
+  }
+  turn(section)
+  void draw(section)
+}
+const follow = () => {
+  const target = document.getElementById(plain(location.hash.slice(1)))
+  const section = target?.closest('main > section') ?? sections.find(other => other.id !== 'resume')
+  show(section)
+  for (let box = target?.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  if (target === null) {
+    const main = document.querySelector('main')
+    main.setAttribute('tabindex', '-1')
+    main.focus({ preventScroll: true })
+    return
+  }
+  const heading = target === section ? section.querySelector('h2') : target
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+  target.scrollIntoView()
+}
+for (const section of sections) section.addEventListener('beforematch', () => show(section))
+addEventListener('hashchange', follow)
+addEventListener('beforeprint', () => {
+  for (const box of document.querySelectorAll('main details:not(.talk)')) box.open = true
+})
+document.addEventListener('themechange', () => {
+  for (const [node, source] of drawn) {
+    node.textContent = source
+    node.removeAttribute('data-processed')
+  }
+  for (const section of sections) if (!section.hasAttribute('hidden')) void draw(section)
+})
+follow()
+</script>
+</body>
+</html>

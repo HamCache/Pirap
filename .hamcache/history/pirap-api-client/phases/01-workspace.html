@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="th" data-page=".hamcache/history/pirap-api-client/phases/01-workspace.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ช่วง 1: Workspace, git และ Environment</title>
+<style>
+:root {
+  color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  --bg: light-dark(#f8f8f5, #16191a);
+  --side: light-dark(#f0f1ec, #1a1e1f);
+  --surface: light-dark(#ffffff, #1f2425);
+  --ink: light-dark(#263231, #dde3e1);
+  --strong: light-dark(#14201f, #f0f4f3);
+  --muted: light-dark(#5a6664, #9ca8a5);
+  --line: light-dark(#e2e4dd, #303738);
+  --stage: light-dark(#e9ebe5, #1f2425);
+  --accent: light-dark(#1b6b63, #7cc7bb);
+  --accent-soft: light-dark(#e2eeea, #22393a);
+  --on-accent: light-dark(#ffffff, #10201e);
+  --wait: light-dark(#964b0a, #e6ae72);
+  --wait-soft: light-dark(#fcf5ea, #33281b);
+  --wait-line: light-dark(#e9cfa9, #5a4327);
+  --new-bg: light-dark(#e6f1e8, #1f3327);
+  --new-ink: light-dark(#2a6240, #9ccfae);
+  --edit-bg: light-dark(#f8efd9, #35301e);
+  --edit-line: light-dark(#cfa755, #8d7437);
+  --edit-ink: light-dark(#735012, #e0c27f);
+  --same-bg: light-dark(#eceee9, #2a3031);
+  --same-line: light-dark(#c3c9c2, #4a5354);
+  --same-ink: light-dark(#4e5a58, #b8c2c0);
+  --bad-bg: light-dark(#f8e7e3, #3b2522);
+  --bad-line: light-dark(#cf7465, #a35a4e);
+  --bad-ink: light-dark(#93321f, #f0a597);
+}
+* { box-sizing: border-box; }
+html { accent-color: var(--accent); scrollbar-color: var(--same-line) transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.8 system-ui, -apple-system, "Sukhumvit Set", "Noto Sans Thai", "Segoe UI", sans-serif; overflow-wrap: break-word; }
+h1, h2, h3 { color: var(--strong); line-height: 1.4; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; margin-block-end: 20px; }
+h3 { font-size: 1.15rem; margin-block: 40px 12px; }
+b { color: var(--strong); font-weight: 600; }
+p { margin-block: 0 14px; text-wrap: pretty; }
+p, li { max-inline-size: 68ch; }
+li { margin-block-end: 8px; }
+li::marker { color: var(--muted); }
+ul, ol { padding-inline-start: 1.4em; }
+a { text-decoration: none; }
+a[href] { color: var(--accent); }
+main a[href]:hover { opacity: 0.8; }
+main :is(.phases, .pager) a[href]:hover { opacity: 1; }
+:is(button, nav a, summary):active { opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--same-bg); color: var(--same-ink); padding: 2px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a code { color: inherit; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+a[target="_blank"]::after { content: " ↗"; }
+img { display: block; max-inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: 10px; }
+.meta { color: var(--muted); font-size: 0.94rem; }
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: var(--same-bg); color: var(--same-ink); }
+.badge:is(.done, .verified) { background: var(--new-bg); color: var(--new-ink); }
+.badge:is(.doing, .plan) { background: var(--accent-soft); color: var(--accent); }
+.badge:is(.assumed, .inconclusive) { background: var(--edit-bg); color: var(--edit-ink); }
+.badge:is(.blocked, .not-verified) { background: var(--bad-bg); color: var(--bad-ink); }
+.badge.waiting { background: var(--wait-soft); color: var(--wait); }
+.pips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-inline-end: 8px; vertical-align: middle; }
+.pips i { inline-size: 10px; block-size: 10px; border-radius: 50%; border: 1px solid var(--same-line); }
+.pips i[data-status="pass"] { background: var(--accent); border-color: var(--accent); }
+.pips i[data-status="fail"] { background: var(--bad-line); border-color: var(--bad-line); }
+.pips i[data-status="blocked"] { background: var(--edit-line); border-color: var(--edit-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.theme:hover { background: var(--same-bg); color: var(--ink); }
+.theme svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.work { display: grid; grid-template: 100dvh / 296px minmax(0, 1fr); }
+.work > header { position: relative; background: var(--side); border-inline-end: 1px solid var(--line); padding: 20px 14px 32px; overflow-y: auto; scrollbar-width: thin; }
+.work > main { position: relative; overflow-y: auto; }
+main:focus { outline: 0; }
+.work > header > :not(nav) { margin-inline: 12px 6px; }
+.work > header h1 { font-size: 1.2rem; line-height: 1.5; margin-block: 14px 8px; }
+.work > header .meta { margin-block-end: 20px; font-size: 0.88rem; }
+.back { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 0.92rem; }
+p.back { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+header nav { display: grid; gap: 1px; }
+header nav a[href] { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 12px; border-radius: 8px; color: var(--ink); font-size: 0.98rem; line-height: 1.5; }
+header nav a[href]:hover { background: var(--same-bg); }
+header nav a[href][aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+header nav a.doc[href] { min-block-size: 38px; font-size: 0.95rem; }
+header nav a.doc[href][aria-current="page"] { color: var(--strong); font-weight: 600; }
+header nav .open { display: grid; gap: 1px; margin: 0 0 10px 23px; padding-inline-start: 8px; border-inline-start: 1.5px solid var(--line); }
+header nav .open a[href] { min-block-size: 36px; padding-block: 5px; font-size: 0.93rem; }
+header nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 0.93rem; line-height: 1.5; cursor: pointer; list-style: none; }
+header nav summary::-webkit-details-marker { display: none; }
+header nav summary::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline: auto 3px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; rotate: 45deg; translate: 0 -2px; }
+header nav details[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+header nav summary:hover { background: var(--same-bg); }
+header nav details a[href] { min-block-size: 36px; padding-inline-start: 24px; font-size: 0.93rem; }
+header nav p { margin: 22px 12px 6px; color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+header nav a.empty { color: var(--muted); }
+header nav a.empty::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline-start: auto; border: 1.5px solid var(--same-line); border-radius: 50%; }
+.no { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1.5px solid var(--same-line); border-radius: 50%; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.no.done { border-color: transparent; background: var(--new-bg); color: var(--new-ink); }
+.no.doing { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.no.blocked { border-color: var(--bad-line); color: var(--bad-ink); }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count { min-inline-size: 22px; margin-inline-start: auto; padding-inline: 7px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); font-size: 0.8rem; font-weight: 600; line-height: 22px; text-align: center; }
+.count.plain { background: var(--same-bg); color: var(--same-ink); }
+main { padding: 56px clamp(18px, 5vw, 72px) 72px; }
+section, .pager, .where { max-inline-size: 860px; margin-inline: auto; }
+section { scroll-margin-block-start: 96px; }
+section > h2:focus { outline: none; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-block-end: 6px; color: var(--muted); font-size: 0.92rem; font-weight: 500; }
+.where a + span::before { content: "›"; margin-inline-end: 8px; }
+.lead { color: var(--strong); font-size: 1.2rem; line-height: 1.75; max-inline-size: 60ch; margin-block-end: 26px; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-block-start: 64px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.pager a { display: grid; padding: 10px 14px; border-radius: 10px; }
+.pager a:hover { background: var(--same-bg); }
+.pager .ahead { grid-column: 2; text-align: end; }
+.pager span { color: var(--muted); font-size: 0.85rem; }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px; margin-block: 26px; }
+.frame > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; }
+.frame > div + div { border-block-start: 1px solid var(--line); }
+.frame b { color: var(--muted); font-weight: 500; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-block: 14px; }
+.compare > div { padding: 18px 22px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.compare > div:last-child { border-color: transparent; background: var(--accent-soft); }
+.compare b:first-child { display: block; margin-block-end: 6px; color: var(--muted); font-size: 0.9rem; }
+.compare > div:last-child b:first-child { color: var(--accent); }
+.phases { margin-block: 30px 40px; }
+.phases > ol { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); list-style: none; }
+.phases li + li { border-block-start: 1px solid var(--line); }
+.phases li { max-inline-size: none; margin: 0; }
+.phases a[href] { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; padding: 16px 20px; border-radius: 13px; color: var(--ink); }
+.phases a[href]:hover { background: var(--accent-soft); }
+.phases .no { inline-size: 30px; block-size: 30px; font-size: 0.9rem; }
+.phases b { align-self: center; font-size: 1.05rem; }
+.phases .tally { align-self: center; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.phases .says { grid-column: 2 / -1; color: var(--muted); font-size: 0.96rem; line-height: 1.7; }
+.empty-note { color: var(--muted); max-inline-size: 64ch; }
+div.waiting { background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 14px; padding: 20px 22px 8px; margin-block: 0 28px; }
+div.waiting > h3 { margin-block-start: 0; color: var(--wait); }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 6px; margin-block: 0 14px; }
+.ask h3, .round h3 { margin-block-start: 0; }
+#decisions > h3[data-part] + * { margin-block-start: 0; }
+.round { margin-block: 0 12px; border-block-start: 1px solid var(--line); padding-block-start: 22px; }
+details.round { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 22px; }
+details.round > summary { display: flex; align-items: center; gap: 12px; margin-inline: -22px; padding: 14px 22px; border-radius: 14px; cursor: pointer; list-style: none; }
+details.round > summary::-webkit-details-marker { display: none; }
+details.round > summary::after { content: ""; flex: none; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; translate: 0 -2px; }
+details.round[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+details.round > summary:hover { background: var(--same-bg); }
+details.round > summary h3 { margin: 0; font-size: 1.05rem; }
+details.round > summary span { flex: none; color: var(--muted); font-size: 0.88rem; }
+.q { border-block-start: 1px solid var(--line); padding-block: 18px 8px; }
+.round:not(details) h3 + .q { border-block-start: 0; padding-block-start: 0; }
+.q:target { margin-inline: -22px; padding-inline: 22px; background: var(--accent-soft); outline: 0; }
+.q:last-child:target { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.q p { margin-block: 0 8px; }
+.q p:is(.advice, .answer, .touches, .replaces) { padding-inline-start: 5.4rem; position: relative; }
+.q p:is(.advice, .answer, .touches, .replaces) > b:first-child { position: absolute; inset-inline-start: 0; color: var(--muted); font-size: 0.88rem; font-weight: 400; line-height: 2.1; }
+.q p.answer { color: var(--strong); }
+.q p.answer > b:first-child { color: var(--accent); font-weight: 600; }
+.q p.replaced { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--edit-bg); color: var(--edit-ink); font-size: 0.88rem; }
+.who { display: inline-block; margin-inline-start: 2px; padding: 0 9px; border-radius: 999px; background: var(--same-bg); color: var(--same-ink); font-size: 0.8rem; line-height: 1.7; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin-block: 16px; scrollbar-width: thin; }
+table { inline-size: 100%; border-collapse: collapse; font-size: 0.96rem; line-height: 1.7; }
+th, td { text-align: start; vertical-align: top; padding: 14px 16px; border-block-end: 1px solid var(--line); min-inline-size: 5.5em; }
+th:first-child, td:first-child { min-inline-size: 0; }
+tbody tr:last-child > * { border-block-end: 0; }
+thead th { padding-block: 10px; color: var(--muted); font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
+.gate-status b { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; }
+tr[data-status="todo"] .gate-status b { background: var(--same-bg); color: var(--same-ink); }
+tr[data-status="pass"] .gate-status b { background: var(--new-bg); color: var(--new-ink); }
+tr[data-status="fail"] .gate-status b { background: var(--bad-bg); color: var(--bad-ink); }
+tr[data-status="blocked"] .gate-status b { background: var(--edit-bg); color: var(--edit-ink); }
+table.gates, .gates tbody { display: block; }
+.gates thead { display: none; }
+.gates tr { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: 8px; padding: 18px 22px; border-block-end: 1px solid var(--line); }
+.gates tr:last-child { border-block-end: 0; }
+.gates td { position: relative; grid-column: 2 / -1; min-inline-size: 0; padding: 0 0 2px; border: 0; color: var(--muted); font-size: 0.93rem; }
+.gates td:nth-child(1) { grid-area: 1 / 1; font-variant-numeric: tabular-nums; }
+.gates td:nth-child(2) { grid-area: 1 / 2; padding-block-end: 6px; color: var(--strong); font-size: 1.02rem; }
+.gates td.gate-status { grid-area: 1 / 3; }
+.gates td[data-label] { padding-inline-start: 5.4rem; }
+.gates td[data-label]::before { content: attr(data-label); position: absolute; inset-inline-start: 0; font-size: 0.86rem; line-height: 1.85; }
+.proof > summary { inline-size: fit-content; padding-block: 4px; color: var(--accent); cursor: pointer; }
+.proof > div { margin-block: 4px 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof code { background: none; padding: 0; }
+
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.stages li { position: relative; margin: 0; padding-block-start: 12px; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+.stages li::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 4px; border-radius: 2px; background: var(--same-line); opacity: 0.6; }
+.stages li:is(.done, .now)::before { background: var(--accent); opacity: 0.45; }
+.stages li.now { color: var(--strong); font-weight: 600; }
+.stages li.now::before { opacity: 1; }
+.stages li.skip::before { block-size: 0; border-block-start: 2px dashed var(--same-line); border-radius: 0; background: none; opacity: 1; }
+.skips { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 620px) {
+  .stages li:not(.now) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stages li.now { white-space: nowrap; }
+  .stages li:nth-child(n + 5).now span { position: absolute; inset-inline-end: 0; }
+}
+.talk { margin-block-end: 14px; }
+.talk summary { inline-size: fit-content; padding-block: 8px; color: var(--accent); cursor: pointer; }
+.talk .prompt { background: var(--surface); }
+.prompt { font-family: inherit; white-space: pre-wrap; max-inline-size: 72ch; }
+.prompt code { font: inherit; color: var(--ink); }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy button { min-block-size: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.copy button:hover { filter: brightness(1.12); }
+.draft { --scale: 0.7; margin: 16px 0 28px; padding: 0 16px 16px; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; }
+.draft figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.draft figcaption :is(a, code) { background: none; padding: 0; overflow-wrap: anywhere; }
+.draft button { margin-inline-start: auto; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--same-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; cursor: pointer; }
+.draft button:hover { border-color: var(--accent); color: var(--accent); }
+.screen { block-size: min(70vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.draft iframe { display: block; inline-size: calc(100% / var(--scale)); block-size: calc(100% / var(--scale)); scale: var(--scale); transform-origin: 0 0; border: 0; }
+.draft.full { --scale: 1; position: fixed; inset: 0; z-index: 1; max-inline-size: none; margin: 0; border: 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.draft.full .screen { block-size: auto; }
+
+pre.mermaid { margin-block-end: 8px; }
+.draft .alone { margin: 0; }
+.fallback { margin-block: 0 8px; padding: 10px 14px; background: var(--edit-bg); color: var(--edit-ink); border-radius: 10px; }
+.diagram { overflow-x: auto; margin-block: 16px; background: light-dark(#f4f5f7, #020617); border: 1px solid var(--line); border-radius: 14px; }
+.diagram img { inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; border: 0; border-radius: 0; }
+@media (pointer: coarse) {
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { min-block-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (width < 900px) {
+  .work { display: block; }
+  .work > header { border-inline-end: 0; padding: 10px 18px 0; }
+  .work > header > :not(nav) { margin-inline: 0; }
+  .work > header h1 { margin-block: 6px 4px; }
+  .work > header .meta { margin-block-end: 8px; }
+  header nav, header nav .open, header nav details[open] { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
+  header nav { margin-inline: -18px; padding: 4px 14px 10px; border-block-end: 1px solid var(--line); }
+  header nav:has(.open) { flex-wrap: wrap; }
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { flex: none; max-inline-size: 260px; min-block-size: 44px; padding-inline: 12px; }
+  header nav details, header nav details::details-content { flex: none; display: flex; }
+  header nav .open { order: 1; flex: 0 0 100%; margin: 4px 0 0; padding: 0; border: 0; }
+  header nav a.doc:has(.no) { padding-inline: 8px; }
+  header nav a.doc:has(.no) > span:not(.no) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header nav a.doc[aria-current="page"] { background: var(--same-bg); }
+  header nav p { flex: none; align-self: center; overflow: hidden; inline-size: 1px; block-size: 24px; margin: 0 8px; border-inline-start: 1px solid var(--same-line); white-space: nowrap; }
+  main { padding-block: 28px 48px; }
+  section { scroll-margin-block-start: 48px; }
+  h2 { font-size: 1.5rem; }
+  .lead { font-size: 1.1rem; }
+  .frame > div { grid-template-columns: minmax(0, 1fr); }
+  .draft { --scale: 0.5; padding: 0 12px 12px; }
+  .diagram img { min-inline-size: 680px; max-inline-size: none; }
+  .gates tr { grid-template-columns: 2.4rem minmax(0, 1fr) auto; padding: 16px; }
+  .gates td:nth-child(n + 3):not(.gate-status) { grid-column: 1 / -1; }
+}
+@media print {
+  .work { display: block; }
+  .work > * { overflow: visible; }
+  header nav, .back, .pager, .theme { display: none; }
+  section { content-visibility: visible !important; margin-block-end: 32px; }
+}
+</style>
+<script>
+const scheme = document.querySelector('meta[name="color-scheme"]')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => (scheme.content === 'light dark' ? systemDark.matches : scheme.content === 'dark')
+const restoreTheme = () => {
+  try {
+    const stored = localStorage.getItem('hamcache-color-scheme')
+    scheme.content = ['light', 'dark'].includes(stored) ? stored : 'light dark'
+  } catch {}
+}
+const remember = choice => {
+  const url = new URL(location.href)
+  try {
+    if (choice === 'system') localStorage.removeItem('hamcache-color-scheme')
+    else localStorage.setItem('hamcache-color-scheme', choice)
+    url.searchParams.delete('scheme')
+  } catch {
+    url.searchParams.set('scheme', choice)
+  }
+  try {
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  } catch {}
+}
+const linked = new URLSearchParams(location.search).get('scheme')
+let chosen = ['light', 'dark', 'system'].includes(linked) ? linked : null
+restoreTheme()
+if (chosen !== null) {
+  scheme.content = chosen === 'system' ? 'light dark' : chosen
+  remember(chosen)
+}
+const carry = event => {
+  const link = event.target.closest?.('a[href]')
+  if (!link || !/^https?:$/.test(location.protocol)) return
+  const url = new URL(link.href, location.href)
+  const choice = scheme.content === 'light dark' ? (chosen === 'system' ? 'system' : null) : scheme.content
+  if (choice === null || url.host !== location.host || (url.pathname === location.pathname && url.search === location.search)) return
+  url.searchParams.set('scheme', choice)
+  link.href = url.href
+}
+addEventListener('click', carry, true)
+addEventListener('auxclick', carry, true)
+document.addEventListener('DOMContentLoaded', () => {
+  const words = document.documentElement.lang.startsWith('th') ? ['เปลี่ยนเป็นธีมสว่าง', 'เปลี่ยนเป็นธีมมืด'] : ['Switch to the light theme', 'Switch to the dark theme']
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'theme'
+  const paint = () => {
+    button.title = words[isDark() ? 0 : 1]
+    button.setAttribute('aria-label', button.title)
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isDark() ? sun : moon}</svg>`
+  }
+  const announce = () => document.dispatchEvent(new Event('themechange'))
+  button.addEventListener('click', () => {
+    const target = isDark() ? 'light' : 'dark'
+    const isSystem = (target === 'dark') === systemDark.matches
+    chosen = isSystem ? 'system' : target
+    scheme.content = isSystem ? 'light dark' : target
+    remember(chosen)
+    announce()
+  })
+  const refresh = () => {
+    restoreTheme()
+    announce()
+  }
+  document.addEventListener('themechange', paint)
+  systemDark.addEventListener('change', announce)
+  addEventListener('storage', refresh)
+  addEventListener('pageshow', event => event.persisted && refresh())
+  document.querySelector('.top')?.append(button)
+  paint()
+})
+</script>
+</head>
+<body>
+<div class="work">
+<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2027-01-02">
+  <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
+  <h1>ช่วง 1: Workspace, git และ Environment</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2027-01-02</p>
+  <nav aria-label="หัวข้อในหน้านี้">
+    <a class="doc" href="../plan.html">แผนหลัก</a>
+    <p>แบ่งเป็น 9 phase</p>
+    <a class="doc" href="00-glass-lab.html"><span class="no plan">0</span><span>ช่วง 0: ตัวทดลอง Wails, กระจก และทรัพยากรเครื่อง<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="01-workspace.html" aria-current="page"><span class="no plan">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · วางแผน</span></span></a>
+    <div class="open">
+    <a href="#frame">ภาพรวม</a>
+    <a href="#decisions">การตัดสินใจ</a>
+    <a href="#design">การออกแบบ</a>
+    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
+    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
+    <a href="#next" class="empty">ส่งมอบและขั้นต่อไป<span class="sr"> · ยังว่าง</span></a>
+    <details>
+    <summary>ข้อมูลประกอบ</summary>
+    <a href="#context" class="empty">บริบท<span class="sr"> · ยังว่าง</span></a>
+    <a href="#glossary" class="empty">คำศัพท์<span class="sr"> · ยังว่าง</span></a>
+    <a href="#units">งานย่อย</a>
+    <a href="#tests">การทดสอบ</a>
+    </details>
+    </div>
+    <a class="doc" href="02-request.html"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="07-mock-server.html"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="08-ai.html"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
+  </nav>
+</header>
+<main>
+
+<section id="frame">
+  <h2>ภาพรวม</h2>
+  <p class="lead">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/01-workspace.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/24</b></p>
+  <div class="frame">
+    <div><b>Goal</b><span>แอปเปิด workspace ได้ เก็บทุกอย่างเป็นไฟล์ในโฟลเดอร์นั้น และเปลี่ยนตาม branch โดยร่างไม่หาย</span></div>
+    <div><b>Smallest change</b><span>โครง Hexagonal, รูปแบบไฟล์, ตัวเฝ้าไฟล์และ git, Environment กับ secret, history แกนกลาง และกรอบหน้าต่าง</span></div>
+    <div><b>Done check</b><span>สลับ branch จาก terminal แล้วหน้าจอเปลี่ยนตามภายใน 1 วินาที และร่างกลับมาครบเมื่อสลับกลับ</span></div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>การตัดสินใจ</h2>
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>หน้า Git และแผง branch มีปุ่มสั่ง <code>git init</code> เมื่อโฟลเดอร์ workspace ไม่มี git <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/store</code> <code>packages/ui/src/screens/git</code> <code>packages/ui/src/screens/branches</code> <code>CLAUDE.md</code></span></li>
+    <li>แผง branch มีปุ่มสลับไป branch ที่เลือก แทนกล่องคัดลอกคำสั่ง <code>git switch</code> พิราบสั่ง <code>git switch</code> ให้เมื่อกด ไม่บังคับสลับและไม่ทิ้งงานที่ยังไม่ commit <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/ui/src/screens/branches</code> <code>packages/store</code> <code>CLAUDE.md</code></span></li>
+    <li>แอปเริ่มด้วยธีมสว่างเสมอ ไม่ตาม macOS ผู้ใช้ยังเลือกตามระบบหรือมืดได้ในหน้าตั้งค่า คำสั่งนี้แทนส่วน "ธีมเริ่มตามระบบ" ใน Q1 ของหน้านี้ <span class="who">ผู้ใช้</span> <span class="touches"><code>packages/domain</code></span></li>
+  </ul>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 1 · กติกาของหน้าตั้งค่าและ export Environment</h3>
+    <div class="q" id="q1">
+      <p><b>Q1</b> · ค่าตั้งของแอปที่อ่านไม่ได้ และเพดาน history ที่ลดลง ทำอย่างไร</p>
+      <p class="answer"><b>เลือก</b> อ่าน settings.yaml ไม่ได้ให้ใช้ค่าเริ่มต้น ไม่แตะไฟล์ สำรองก่อนเขียนใหม่ และไม่ลบ history จนกว่าจะอ่านเพดานได้ ลดเพดานต่ำกว่าที่เก็บอยู่ต้องยืนยันก่อนลบ ช่วงที่ตั้งได้คือ 1 ถึง 3650 วัน และ 10 ถึง 10000 MB ต่อ workspace ธีมเริ่มตามระบบ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q2">
+      <p><b>Q2</b> · export Environment โดยไม่ใส่ค่าลับ ไฟล์เป็นอย่างไร</p>
+      <p class="answer"><b>เลือก</b> เขียนชื่อตัวแปรไว้แต่ค่าว่าง ค่าที่คล้ายรหัสนับเป็นค่าลับ ค่าจาก script ถูก export ด้วยและมีป้ายเฉพาะเครื่อง ตัวเลือกกลับเป็นไม่ใส่ค่าลับทุกครั้งที่เปิด และเริ่มบันทึกที่โฟลเดอร์ Downloads <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 2 · ลบ Environment และไฟล์ต้นทางของ import</h3>
+    <div class="q" id="q3">
+      <p><b>Q3</b> · ลบ Environment บน branch หนึ่ง ค่าลับที่ branch อื่นยังใช้อยู่เป็นอย่างไร</p>
+      <p class="answer"><b>เลือก</b> ถ้า branch อื่นในเครื่องยังมีไฟล์นั้น ให้เก็บ *.secret และ *.local ไว้ ถ้าไม่มี branch ไหนใช้แล้ว ลบไปพร้อมกัน เพราะไฟล์ค่าลับใช้ร่วมกันทุก branch และกู้คืนจาก git ไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/application</code></p>
+    </div>
+    <div class="q" id="q4">
+      <p><b>Q4</b> · hash ของไฟล์ต้นทางที่ import เก็บที่ไหน</p>
+      <p class="answer"><b>เลือก</b> อยู่ใน pirap/.state/ ไม่ลง YAML ที่เข้า git เพราะ hash ของไฟล์ .env ช่วยให้เดารหัสที่อ่อนได้ และเพื่อนร่วมทีมที่ใช้ .env คนละไฟล์จะเห็นป้ายว่าไฟล์เปลี่ยนตลอด <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/store</code> <code>packages/application</code></p>
+    </div>
+  </div>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
+</section>
+
+<section id="design">
+  <h2>การออกแบบ</h2>
+  <p>ผังโครงสร้างและผังตอนสลับ branch อยู่ใน<a href="../plan.html#design">แผนหลัก</a> ช่วงนี้สร้างชั้น domain, application และตัวเก็บไฟล์ก่อน แล้วจึงต่อหน้าจอ</p>
+  <p>แบบร่าง: <a href="../drafts/workspace.html">เลือก workspace</a>, <a href="../drafts/environment.html">Environment</a>, <a href="../drafts/history.html">History</a>, <a href="../drafts/settings.html">ตั้งค่า</a> และสถานะ export ในร่าง Environment (สองอย่างหลังร่างเมื่อ 30 ธ.ค. 2026 และรอคุณดู)</p>
+</section>
+
+<section id="try">
+  <h2>ลองใช้</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+</section>
+
+<section id="verify">
+  <h2>หลักฐาน</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+</section>
+
+<section id="next">
+  <h2>ส่งมอบและขั้นต่อไป</h2>
+  <p class="empty-note">ยังว่าง · จะมีในขั้นส่งมอบ</p>
+</section>
+
+<section id="context">
+  <h2>บริบท</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="glossary">
+  <h2>คำศัพท์</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="units">
+  <h2 id="units-title">งานย่อย</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="units-title">
+  <table>
+    <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>โครง Go module เดียวกับ TypeScript workspace ของ Bun ที่มีเลขรุ่นใน <code>build/config.yml</code> ของ Wails ที่เดียว, ชั้น domain กับ application, ตัวตรวจชั้น, test <code>folders</code> ตาม <a href="../plan.html#q141">Q141</a> ที่ไม่ผ่านเมื่อวางไฟล์ผิดที่, เพิ่มการตรวจของแอปใน <code>tasks/check.sh</code> และ <code>.github/workflows/ci.yml</code> ที่มีอยู่แล้ว ซึ่งรันเมื่อ push เข้า <code>main</code> ซึ่ง workflow ออกรุ่นนับเฉพาะผลนั้น</td><td>ไม่มี</td><td><code>go.mod</code>, <code>package.json</code>, <code>build/config.yml</code>, <code>packages/domain</code>, <code>packages/application</code>, <code>e2e/</code>, <code>tasks/</code>, <code>.github/workflows/ci.yml</code></td><td><code>layers</code> กับ <code>folders</code> ผ่าน และ <code>layers</code> ล้มเมื่อเติม <code>import "os"</code> หรือ <code>import "net"</code> ใน domain</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>ชื่อไฟล์และพาธที่ใช้ได้ทุกระบบตาม <a href="../plan.html#q946">Q946</a> (ด่าน T23), ค่าของแอปตาม Q945, รูปแบบไฟล์ YAML ที่มีเลขรูปแบบ (รูปแบบเก่าอ่านได้ รูปแบบที่ใหม่กว่าไม่เปิดและไม่เขียนทับ), เขียนไฟล์แบบไม่ขาดกลางทาง, ไฟล์ชั่วคราวกับตัวล็อกข้าม process และรายการ tab ใน <code>pirap/.state/</code>, secret, ค่าเฉพาะเครื่องใน <code>*.local</code> ที่ใช้ก่อนค่าใน YAML, <code>.gitignore</code> สองชั้นที่กัน <code>*.secret</code>, <code>*.local</code>, <code>history/</code>, <code>drafts/</code> และ <code>.state/</code>, ค่าของตัวแอป และ history: เพิ่มต่อท้าย, จำกัด 1 MB ต่อรายการ, ตัดเมื่อเกิน 90 วันหรือ 500 MB และบันทึกการลบ เมื่อดิสก์เต็มให้พักเหตุการณ์ไว้ในหน่วยความจำและแจ้ง ร่างใช้ได้กับทุกชนิดไฟล์ ไม่เฉพาะ Request รูปแบบไฟล์รวม <code>collection.yaml</code>, <code>folder.yaml</code> และ <code>globals.yaml</code> ที่เก็บ Auth, script และตัวแปรระดับนั้น</td><td>1</td><td><code>packages/store</code></td><td><code>storage</code>, <code>format_version</code> และ <code>history</code> ผ่าน รวม kill ระหว่างเขียนและสอง process เขียนพร้อมกัน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>ตัวเฝ้าไฟล์กับ git, ร่างที่ผูกกับ branch และการแก้ชนกัน รวม worktree, detached HEAD และโฟลเดอร์ที่ไม่มี git กับตัวอ่าน commit สำหรับ git graph ที่โหลดทีละ 200 รายการ</td><td>2</td><td><code>packages/store</code>, <code>packages/application</code></td><td><code>go test ./packages/store/... -run TestWatch</code> ผ่าน รวมไฟล์ที่ถูกแก้จากที่อื่นตอนมีร่างและไม่มีร่าง และ <code>git_graph</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>Environment พร้อม import จาก <code>.env</code>, <code>.envrc</code>, Cargo, Docker Compose, JSON และ YAML ตัวเดาค่าลับจากชื่อและรูปแบบซึ่งช่วง 2 และ 3 ใช้ต่อ การจำไฟล์ต้นทาง และ export ร่างหน้าต่าง export ของ Environment ที่ถามเรื่องค่าลับให้ผู้ใช้ดูก่อนสร้าง</td><td>2</td><td><code>packages/domain</code>, <code>packages/codec</code>, <code>packages/application</code></td><td><code>env_import</code> ผ่าน รวม <code>relative = true</code> ของ Cargo และไฟล์ที่มีคำสั่งซึ่งต้องไม่ถูกรัน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>กรอบหน้าต่างของทั้งสามระบบตาม <a href="../plan.html#q943">Q943</a> ซึ่งต้องร่างให้ผู้ใช้ดูก่อน, ตารางคีย์ลัดต่อระบบตาม Q944, เมนูข้างและแถบล่างแบบใหม่ตาม Q187, Q204 และ Q345 ของช่วง 3 กับช่วง 7 (ปุ่ม branch ซ้าย, ปุ่มภาษา, GitHub และเลขเวอร์ชันขวา, Mock Server ⌘8 กับ MCP ⌘9 อยู่กับที่พร้อมหน้า "ยังไม่มี", หน้าต่างเล็กสุด 900 × 624 px) โดยปรับร่างของช่วง 1 ถึง 3 ก่อน, ธีม, สองภาษาที่เริ่มเป็นอังกฤษพร้อม dropdown เปลี่ยนภาษาในแถบล่างซ้ายของเลขเวอร์ชันตาม Q337 ซึ่งเพิ่มภาษาได้ด้วยไฟล์ข้อความอย่างเดียว, ปุ่มภาษาแสดงตัวย่อ (Q68), dropdown กลางที่ตอนปิดเป็นบรรทัดเดียวและตอนเปิดมีหัวข้อกับคำอธิบาย (Q69) ซึ่งทุกช่วงใช้ร่วมกัน, หน้าต่าง branch กลางจอพร้อม git graph และปุ่มเปิดใน VS Code, หน้าเลือก workspace, Environment, ตั้งค่า (ทั่วไปและ History) และ History tab Workspace ร่างหน้าตั้งค่าให้ผู้ใช้ดูก่อนสร้าง และ modal กลางที่คลุมทั้งแอปและปิดผ่านปุ่มเท่านั้น แถบข้างที่ปรับความกว้างได้และจำค่าไว้</td><td>3, 4</td><td><code>packages/ui</code>, <code>packages/components</code>, <code>packages/themes</code>, <code>packages/text</code>, <code>packages/icons</code>, <code>packages/pirap</code></td><td>T24, <code>branch_switch</code>, <code>badges</code> และ <code>open_editor</code> ผ่านบนหน้าจอ และตรงกับร่าง workspace, environment, history ส่วนที่เป็นของช่วงนี้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>แพ็กแอปของสามระบบตาม Q60 และ <a href="../plan.html#q941">Q941</a> ด้วย <code>tasks/package.sh</code>, ไอคอน, แล้วออกรุ่น 0.1.0: เลขรุ่น, CHANGELOG, workflow ออกรุ่น, <code>tasks/release-check.sh</code>, <code>tasks/perf.sh</code> กับเพดานใน <code>tasks/perf-budgets.json</code>, <code>tasks/doc-shots.sh</code> ที่ถ่ายภาพหน้า docs จากแอปจริง, รวม licence ของ Go module และ npm package ที่ใช้ลงในทุกไฟล์ตาม Q87 และเปลี่ยนภาพ คำบรรยาย กับป้ายของหน้า docs ที่ช่วงนี้สร้าง</td><td>5, 7, 8</td><td><code>build/, tasks/, .github/workflows/release.yml, CHANGELOG.md, docs/</code></td><td>ติดตั้งจากไฟล์ที่ดาวน์โหลดได้บน macOS, CI ติดตั้งและเปิดได้บน Windows กับ Linux และหน้า docs ของช่วงนี้ไม่มี planned</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>ตัวตรวจก่อนบันทึกตาม Q70 ในชั้น application ซึ่งเป็นทางเดียวที่เขียน YAML ได้ ช่วงหลังใช้ต่อทุกเมนู: ใช้ตัวเดาค่าลับจากข้อ 4, ย้ายไป <code>*.secret</code> ก่อนเขียน YAML, จำ "ไม่ใช่รหัส" เป็น hash นอก workspace และหน้าต่างเตือนเมื่อบันทึกตัวแปรใน Environment ตามขอบเขตใน Q74 ถึง Q76: ตรวจทุกช่องข้อความในไฟล์ YAML, ปิดค่าที่คล้ายรหัสในร่างและ History, ลำดับการหาตัวแปรและการตั้งชื่อไม่ให้ชน และปุ่มบันทึกกับร่างของ Environment ซึ่งใช้กฎร่างเดียวกับ Request</td><td>4, 5</td><td><code>packages/application, packages/store, packages/ui</code></td><td><code>save_guard</code> ผ่าน และตรงกับร่าง environment สถานะแก้แล้วยังไม่บันทึก, เตือนก่อนบันทึกรหัส, ติดป้ายลับแล้ว และบันทึกตามเดิมแล้ว</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>8</td><td>เมนู Git ตาม Q88, Q90 และ Q92 ถึง Q94: เห็นเฉพาะไฟล์ของ workspace แบบ list หรือ tree, stage, unstage, diff, commit พร้อมข้อความ และ Graph เขียนลง git เฉพาะตอนผู้ใช้กด รวมปุ่มทิ้งการแก้ตาม <a href="../plan.html#q471">Q471</a> และ Q472 ซึ่งต้องแก้กฎเรื่อง git ใน CLAUDE.md ในงานเดียวกัน</td><td>3, 5, 7</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/ui/src/screens/git</code></td><td>T19, T20, T21, T22</td><td><span class="badge">todo</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="tests">
+  <h2 id="tests-title">การทดสอบ</h2>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/24</b></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
+  <table>
+    <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
+    <tbody>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>หน้าจอตาม branch และร่างไม่หาย</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestBranchSwitch</code></td><td>20 รอบไม่เกิน 1 วินาทีต่อรอบ ไฟล์ร่างตรงทุก byte และ <code>.git</code> กับไฟล์ของผู้ใช้นอก <code>pirap/</code> ไม่ถูกพิราบแก้ ยกเว้นบรรทัดที่พิราบเพิ่มใน <code>.gitignore</code> เมื่อบรรทัดนั้นยังไม่ถูก commit และ git ไม่ยอมสลับ แผง branch บอกให้ commit ก่อน ส่วนร่างบนหน้าจอตรวจในช่วง 2 การเขียน git ที่ผู้ใช้กดเองในเมนู Git ตรวจใน T20</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>secret ไม่หลุดจาก <code>*.secret</code> และค่าใน <code>*.local</code> ไม่เข้า git</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestSecretLeak</code> สลับไป branch ที่ไม่เคยมีพิราบ แล้ว <code>git add -A</code> และทำซ้ำหลัง kill แอปกลางการเขียนค่าลับ</td><td>ไม่พบค่า secret ใน index, history, ร่าง หรือโฟลเดอร์ที่ webview เก็บข้อมูลของตัวเอง ไม่พบค่าใน <code>*.local</code> ใน index จนกว่ากดบันทึกลง Environment และค่าที่เปิดดูซ่อนกลับเมื่อออกจากหน้า โดย history บันทึกการดูและ copy แต่ไม่มีค่า และไม่มีไฟล์ใดใต้ <code>pirap/history/</code>, <code>pirap/drafts/</code>, <code>pirap/.state/</code>, <code>*.secret</code> หรือ <code>*.local</code> ใน index รวมไฟล์ชั่วคราวที่ค้างจากการ kill</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>env import และ export ถูกทุกแหล่งของช่วงนี้ (Postman, Insomnia และ Bruno อยู่ช่วง 3) และไม่รันคำสั่งในไฟล์</td><td>integration</td><td><code>go test ./packages/codec/... -run 'Test(EnvImport|EnvExport)'</code></td><td>ทุกไฟล์ตัวอย่างผ่าน <code>JWT_SECRET</code> และรหัสใน <code>DATABASE_URL</code> ถูกติดป้ายลับ ส่วน <code>PORT</code> ไม่ถูกติด ไฟล์ผิดรูปแบบบอกบรรทัด ไฟล์ต้นทางที่เปลี่ยนดึงเฉพาะที่เลือกได้ และ export ที่ตอบว่าไม่ใส่ค่าลับต้องไม่มีค่าลับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>ชั้นของโค้ดถูกต้อง และชุดตรวจทั้งหมดผ่าน</td><td>script</td><td><code>./tasks/check.sh</code> รวม test <code>layers</code></td><td>exit 0 และ <code>layers</code> ล้มจริงเมื่อเติม <code>import "os"</code>, <code>"net"</code> หรือ <code>"os/exec"</code> ใน domain</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>หน้าจอจริงตรงกับร่าง</td><td>look</td><td>เปิดแอปเทียบ <code>workspace</code>, <code>environment</code>, <code>history</code>, <code>git</code> สองธีม สองภาษา ยกเว้น import จาก Postman, Insomnia, Bruno (ช่วง 3) และ History tab ของเมนูที่ยังไม่มี ซึ่งช่วงของมันเองจะตรวจ และหน้าตั้งค่าที่ช่วงนี้ร่างเพิ่ม</td><td>ไม่มีสถานะของช่วงนี้ที่ขาดหรือตัวหนังสือล้น และสีกับการไล่สีเหมือนแบบร่างทั้งสองธีม โดยเฉพาะแถบข้างธีมมืดต้องไม่เข้มกว่าแบบร่าง เทียบภาพแอปกับแบบร่างข้างกันแล้วผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>โค้ดผ่านผู้ตรวจอิสระและไม่มี comment เกินจำเป็น</td><td>review</td><td><code>hamcache:review</code> รวมด้านความปลอดภัย และ <code>comments.py --check</code></td><td>ไม่มีข้อค้างระดับกลางขึ้นไป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>history ครบ ถูกต้อง และไม่โตไม่จำกัด</td><td>integration</td><td><code>go test ./packages/store/... -run 'Test(History|Storage)'</code> เปลี่ยน Environment จาก A เป็น B, ใส่รายการเกิน 1 MB, เก่ากว่า 90 วัน และเกิน 500 MB แล้วให้สอง process เขียนพร้อมกัน ลองเปลี่ยนเพดานวันและขนาด และเขียนตอนดิสก์เต็ม</td><td>มีค่าจากและเป็น ผู้ทำ เวลา และ branch ถูกต้อง ตัดตามเกณฑ์ มีรายการบันทึกการลบ และไม่มีรายการหายหรือขาดครึ่ง เพดานที่เปลี่ยนมีผล และเหตุการณ์ตอนดิสก์เต็มถูกเขียนเมื่อมีที่ว่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ไฟล์ที่ถูกแก้จากที่อื่นไม่ทำให้งานหาย</td><td>ui</td><td><code>go test ./packages/store/... -run TestWatch</code> และ <code>bun run --filter @pirap/ui test badges</code></td><td>มีร่าง: ไฟล์ร่างอยู่ครบและแจ้งว่าชนกัน (ป้ายบนหน้า Request ตรวจในช่วง 2) ไม่มีร่าง: โหลดใหม่ทันที ไม่เขียนทับไฟล์ทั้งสองแบบ และป้ายของไฟล์ env ต้นทางขึ้นเมื่อไฟล์เปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>git graph ตรงกับ git จริง และพิราบไม่แก้ repo</td><td>integration</td><td><code>go test ./packages/store/... -run TestGitGraph</code> กับ repo ที่มี merge, หลาย root, detached HEAD, worktree, โฟลเดอร์ที่ไม่มี git และ repo 10,000 commit</td><td>commit, parent และลำดับตรงกับ <code>git log --topo-order --all</code> ทุกรายการ 200 รายการแรกได้ใน 1 วินาที และ ทุกไฟล์ใน <code>.git</code> กับไฟล์ของผู้ใช้นอก <code>pirap/</code> มี hash เท่าเดิม ยกเว้นบรรทัดที่พิราบเพิ่มใน <code>.gitignore</code></td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T10" data-status="todo"><td>T10</td><td>ภาษาเริ่มเป็นอังกฤษ เปลี่ยนได้ทันที และไม่มีคำที่ลืมแปล</td><td>ui</td><td><code>bun run --filter @pirap/ui test language</code> ตั้งภาษาของเครื่องเป็นไทย เปิดแอปครั้งแรก เปลี่ยนภาษา ปิดแล้วเปิดใหม่ และเทียบรายการข้อความของสองภาษา</td><td>ครั้งแรกเป็นอังกฤษ เปลี่ยนแล้วทุกข้อความบนหน้าจอเปลี่ยนโดยไม่ปิดแอป เปิดใหม่ได้ภาษาที่เลือก ทุกข้อความมีครบสองภาษา และชื่อที่ผู้ใช้ตั้งไม่ถูกแปล</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>modal กันทั้งแอปและปิดผ่านปุ่มเท่านั้น</td><td>ui</td><td><code>bun run --filter @pirap/ui test modal</code> เปิด modal แล้วกดเมนูซ้าย แถบบน ฉากหลัง Esc และคีย์ลัดเปลี่ยนเมนู (⌘K ตรวจในช่วง 2) จากนั้นไล่ Tab</td><td>modal ยังเปิดและหน้าจอด้านหลังไม่เปลี่ยน โฟกัสไม่ออกจาก modal โฟกัสแรกอยู่ที่ปุ่มที่ปลอดภัย Esc ยังปิดเมนูกับการ์ดที่ไม่ใช่ modal ปุ่มใน modal ปิดได้ และโฟกัสกลับไปที่เดิม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>ความกว้างของแถบข้างอยู่ครบหลังเปิดแอปใหม่</td><td>ui</td><td><code>bun run --filter @pirap/ui test sidebar</code> ลาก กดลูกศร ลากเกินขอบ ดับเบิลคลิกเพื่อคืนค่า เปลี่ยนเมนู เปลี่ยน workspace ปิดแอปปกติ ปิดแบบ kill แล้วเปิดใหม่ และเปิดด้วยไฟล์ค่าตั้งที่เสีย</td><td>ได้ความกว้างเดิมทุก pixel ทั้งปิดปกติและ kill หลังปล่อยเมาส์ ไม่ออกนอก 180 ถึง 420 px ทุกเมนูเท่ากัน ไฟล์เสียได้ค่าเริ่มต้นโดยแอปยังเปิดได้ และไม่มีไฟล์ใน workspace เปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T13" data-status="todo"><td>T13</td><td>เลขรุ่นมีที่เดียว และไฟล์ข้ามรุ่นไม่เสีย</td><td>integration</td><td><code>go test ./packages/store/... -run TestFormatVersion</code> กับไฟล์รูปแบบเก่า ปัจจุบัน และใหม่กว่า และ <code>./tasks/release-check.sh 0.1.0</code> หลังเขียน CHANGELOG ของรุ่น</td><td>รูปแบบเก่าเปิดได้ รูปแบบใหม่กว่าไม่เปิดโดยบอกรุ่นที่ต้องใช้และไฟล์ไม่เปลี่ยนสัก byte และ release-check ออกด้วย 0 เฉพาะเมื่อ <code>build/config.yml</code> กับ <code>CHANGELOG.md</code> ตรงกัน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T14" data-status="todo"><td>T14</td><td>ปุ่มเปิดใน VS Code เปิดโฟลเดอร์ที่ถูก</td><td>ui</td><td><code>bun run --filter @pirap/ui test open_editor</code> ใช้ตัวเปิดโปรแกรมจำลอง กับชื่อโฟลเดอร์ที่มีช่องว่าง อักษรไทย และขึ้นต้นด้วยขีด และเครื่องที่ไม่มี VS Code</td><td>ตัวเปิดได้พาธของ workspace ที่เปิดอยู่หนึ่งค่าโดยไม่ผ่าน shell และเครื่องที่ไม่มี VS Code ได้ข้อความบอกว่าไม่พบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T15" data-status="todo"><td>T15</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./tasks/release-check.sh 0.1.0 และ ./tasks/package.sh 0.1.0 บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x64 ครบสามระบบและรุ่นต่ำสุดตรงกับ Q940, แอปเปิดได้หลังผ่านคำเตือนที่หน้า Install บอกไว้, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง, ในแอปมี licence ของพิราบกับของ Go module และ npm package ที่ใช้ และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T16" data-status="todo"><td>T16</td><td>แต่ละส่วนของแอปทดสอบได้โดยไม่แตะหน้าจอและไฟล์ของผู้ใช้</td><td>script</td><td>รัน ./tasks/check.sh ขณะที่ผู้ใช้ทำงานอื่น แล้วเทียบเฉพาะโฟลเดอร์ของพิราบและที่เก็บรหัสของระบบตาม Q945 ก่อนและหลัง</td><td>ไม่มีหน้าต่างเด้งขึ้นมา และไม่มีไฟล์หรือรายการในที่เก็บรหัสนอกโฟลเดอร์ทดสอบเปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T17" data-status="todo"><td>T17</td><td>ตัวแปรที่คล้ายรหัสไม่ลง YAML โดยไม่ถาม</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestSaveGuard</code> กับตัวแปรชื่อ stripe_key, ค่ารูปแบบรหัสในชื่อธรรมดา, ค่าธรรมดา และค่าที่เป็น <code>{{ตัวแปร}}</code> แล้วเลือกครบทุกปุ่ม ลองใน workspace ที่ไม่มี git ด้วย เอาป้ายลับออกในหน้า import แล้วบันทึก และปิด tab โดยเก็บเป็นร่าง kill แอประหว่างเขียนสองไฟล์ และให้ <code>layers</code> หาโค้ดที่เขียน YAML โดยไม่ผ่านตัวตรวจ</td><td>เตือนเฉพาะสองตัวแรก ปุ่มติดป้ายลับทำให้ค่าอยู่ใน <code>*.secret</code> เท่านั้นและไม่พบใน index หลัง <code>git add -A</code> ยกเลิกแล้ว YAML ไม่เปลี่ยนและค่าที่พิมพ์ยังอยู่เป็นร่าง โดยร่างใน <code>drafts/</code> ไม่มีค่านั้นนอก <code>*.secret</code> ค่าที่เอาป้ายออกในหน้า import ไม่เตือนซ้ำ บันทึกตามเดิมแล้วค่าอยู่ใน YAML และครั้งหน้าเตือนอีก "ไม่ใช่รหัส" ไม่เตือนซ้ำหลังเปิดแอปใหม่จนกว่าค่าเปลี่ยน และไม่มีค่านั้นในโฟลเดอร์แอป หลัง kill ค่าไม่หาย และ <code>layers</code> ล้มเมื่อเติมทางลัดที่เขียน YAML เอง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T18" data-status="todo"><td>T18</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./tasks/perf.sh</code> build แบบ release แล้ววัดกับ workspace 500 request, history 10,000 รายการ และ repo 10,000 commit</td><td>exit 0 ทุกค่าไม่เกินเพดาน: เปิด workspace ไม่เกิน 500 ms, หน้าจอตาม branch ไม่เกิน 1 วินาที, งานต่อเฟรมตอนเลื่อน p95 ไม่เกิน 16.7 ms, หน้าแรกขึ้นไม่เกิน 1 วินาที, หน่วยความจำไม่เกิน 300 MB และตอนไม่ทำอะไรใช้ CPU ไม่เกิน 1% ค่าที่วัดไม่ได้นับว่าไม่ผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T19" data-status="todo"><td>T19</td><td>รายการไฟล์ที่แก้และ diff ตรงกับ git จริง และการอ่านไม่แก้อะไร</td><td>integration</td><td><code>go test ./packages/store/... -run TestGitChanges</code> กับไฟล์ที่แก้ เพิ่ม ลบ เปลี่ยนชื่อ stage บางส่วน conflict ชื่อไฟล์แปลก workspace ที่เป็นโฟลเดอร์ย่อย และ repo ที่ตั้งโปรแกรมของตัวเองไว้ใน config</td><td>ตรงกับ <code>git status</code> และ <code>git diff</code> ทุกกรณีเมื่อดูเฉพาะไฟล์ใต้ <code>pirap/</code> กับ <code>.gitignore</code> ของ workspace ไม่มีไฟล์อื่นของ repo ขึ้นในรายการ ไม่มีโปรแกรมที่ repo ระบุถูกรัน และทุกไฟล์ใน <code>.git</code> มี hash เท่าเดิม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T20" data-status="todo"><td>T20</td><td>stage, unstage และ commit ทำเฉพาะที่ผู้ใช้กด และค่าลับไม่เข้า commit</td><td>end-to-end</td><td><code>go test ./e2e/... -run 'Test(GitCommit|GitMenu)'</code> กับ repo จริงที่มี hook ผ่านและไม่ผ่าน ไฟล์ <code>*.secret</code> ที่เครื่องมืออื่น stage ไว้ ค่าที่เหมือนรหัส index ที่เปลี่ยนระหว่างถาม และ merge ค้าง</td><td>commit มีเฉพาะไฟล์ของ workspace ที่ stage ไว้ ไฟล์นอก workspace ที่ stage ไว้ไม่เข้า commit และยัง stage อยู่เหมือนเดิม hook ถูกรันทุกครั้ง ไฟล์ส่วนตัวถูกปฏิเสธพร้อมบอกชื่อ ค่าที่เหมือนรหัสถูกถามก่อน และงานที่ล้มไม่เปลี่ยน index</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T21" data-status="todo"><td>T21</td><td>หน้าจอ Git ใช้ได้ครบทั้งเมาส์และคีย์บอร์ด และข้อความ commit ไม่หาย</td><td>ui</td><td><code>bun run --filter @pirap/ui test git_screen</code> สลับ list กับ tree stage ทั้งโฟลเดอร์ commit ที่ล้ม ออกจากเมนูแล้วกลับมา และเปลี่ยน workspace หรือ branch ระหว่างทำงาน</td><td>แบบที่เลือกอยู่ครบหลังเปิดใหม่ หนึ่งครั้งที่กดคือหนึ่งงาน ข้อความยังอยู่เมื่อ commit ไม่ผ่าน และไม่มีคำสั่งไปลง workspace อื่น</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T22" data-status="todo"><td>T22</td><td>ทิ้งการแก้ได้เฉพาะไฟล์ที่ผู้ใช้กดและยืนยัน ตาม Q471 และ Q472</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestGitDiscard</code> กับไฟล์ที่แก้ ไฟล์ใหม่ ไฟล์ที่ stage บางส่วน และการกดยกเลิก</td><td>ยกเลิกแล้วไม่มีไฟล์ใดเปลี่ยน ยืนยันแล้วเปลี่ยนเฉพาะไฟล์ที่เลือก และไฟล์นอก workspace เหมือนเดิม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T23" data-status="todo"><td>T23</td><td>workspace เดียวใช้ข้ามระบบได้ และคีย์กับพาธถูกตามระบบ</td><td>end-to-end</td><td><code>go test ./packages/store/... -run TestPortableNames</code> กับ <code>go test ./e2e/... -run TestThreeSystems</code> บนสามระบบ และ <code>bun run --filter @pirap/ui test shortcuts_per_system</code></td><td>ชื่อสงวน อักขระต้องห้าม ชื่อต่างแค่ตัวพิมพ์ และชื่อไทยสองรูปแบบ ได้ไฟล์ที่เปิดได้ทุกระบบ, CRLF ไม่ทำให้เกิดร่างหรือการแก้, ไฟล์ที่โปรแกรมอื่นเปิดอยู่บน Windows ไม่เสีย, ค่าของแอปอยู่ตาม Q945, บน Windows Ctrl+W ปิดแท็บไม่ใช่หน้าต่าง, ถอน deb แล้ว <code>/usr/local/bin</code> ยังอยู่ และคีย์ที่แสดงตรงกับคีย์ที่ใช้ได้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T24" data-status="todo"><td>T24</td><td>แถบล่างและเมนูข้างของช่วงนี้ครบและไม่ทับกัน</td><td>ui</td><td><code>bun run --filter @pirap/ui test footer</code> เปิดทุกเมนูและหน้าเลือก workspace ที่ขนาดปกติและต่ำสุด สองภาษา ด้วยกรอบหน้าต่างของทั้งสามระบบ</td><td>ปุ่ม branch อยู่ซ้าย ปุ่มภาษา GitHub และเลขเวอร์ชันอยู่ขวา, เลขตรงกับ <code>build/config.yml</code>, Mock Server กับ MCP บอกว่ายังไม่มี และไม่มีอะไรล้นที่ 900 × 624</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module">
+const plain = text => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+const isThai = document.documentElement.lang.startsWith('th')
+const addCopyButton = text => {
+  const words = isThai
+    ? { copy: 'คัดลอก prompt', copied: 'คัดลอกแล้ว', failed: 'คัดลอกไม่ได้ เลือกข้อความให้แล้ว กดคัดลอกเอง' }
+    : { copy: 'Copy the prompt', copied: 'Copied', failed: 'Copying failed. The text is selected, so copy it yourself.' }
+  const row = document.createElement('p')
+  row.className = 'copy'
+  row.innerHTML = '<button type="button"></button><span role="status"></span>'
+  const [button, report] = row.children
+  button.textContent = words.copy
+  let timer = 0
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    report.textContent = ''
+    let isCopied = true
+    try {
+      await navigator.clipboard.writeText(text.textContent)
+    } catch {
+      getSelection().selectAllChildren(text)
+      isCopied = document.execCommand('copy')
+    }
+    report.textContent = isCopied ? words.copied : words.failed
+    if (isCopied) timer = setTimeout(() => (report.textContent = ''), 4000)
+  })
+  text.parentElement.before(row)
+}
+const work = document.querySelector('header[data-status]')
+const home = work?.querySelector('.back[href="../index.html"]') ?? null
+if (location.protocol === 'file:' && home !== null) {
+  const note = document.createElement('p')
+  note.className = 'back'
+  note.textContent = isThai
+    ? 'เปิดหน้าโปรเจ็คได้จาก history view: พิมพ์ /hamcache history ใน session ของโปรเจ็คนี้'
+    : "Open the project page from the history view: type /hamcache history in this project's session"
+  home.replaceWith(note)
+}
+const next = document.querySelector('#frame > details.talk[data-next]')
+if (work !== null && next !== null && work.dataset.status !== 'done' && work.dataset.handoff) {
+  const words = isThai
+    ? { title: 'ทำงานต่อ', lead: 'เปิด session ใหม่ในโปรเจ็คนี้ แล้ววาง prompt นี้' }
+    : { title: 'Resume', lead: 'Open a new session in this project and paste this prompt.' }
+  const section = document.createElement('section')
+  section.id = 'resume'
+  section.innerHTML = '<h2></h2><p class="lead"></p>'
+  section.querySelector('h2').textContent = words.title
+  section.querySelector('.lead').textContent = words.lead
+  section.append(next.querySelector('.prompt'))
+  next.remove()
+  document.querySelector('main').prepend(section)
+  const link = document.createElement('a')
+  link.href = '#resume'
+  link.textContent = words.title
+  const menu = work.querySelector('nav')
+  const list = menu.querySelector('.open') ?? menu
+  list.prepend(link)
+}
+for (const text of document.querySelectorAll('pre.prompt > code')) addCopyButton(text)
+const gates = [...document.querySelectorAll('tr[data-gate]')]
+const passed = gates.filter(row => row.dataset.status === 'pass').length
+for (const count of document.querySelectorAll('[data-gate-count]')) count.textContent = `${passed}/${gates.length}`
+for (const strip of document.querySelectorAll('[data-gate-pips]')) {
+  strip.replaceChildren(...gates.map(row => {
+    const pip = document.createElement('i')
+    pip.dataset.status = row.dataset.status
+    pip.title = `${row.dataset.gate} ${row.dataset.status}`
+    return pip
+  }))
+}
+for (const row of gates) {
+  const badge = document.createElement('b')
+  badge.textContent = row.dataset.status
+  row.querySelector('.gate-status')?.replaceChildren(badge)
+}
+const heads = [...document.querySelectorAll('#tests thead th')].map(head => head.textContent)
+for (const table of document.querySelectorAll('#tests table:has(tr[data-gate])')) table.classList.add('gates')
+for (const row of gates) {
+  const cells = [...row.cells]
+  if (cells.length !== 7) continue
+  for (const index of [2, 3, 4]) if (heads[index]) cells[index].dataset.label = heads[index]
+  const evidence = cells[6]
+  if (evidence.textContent.trim() === '') continue
+  const proof = document.createElement('details')
+  proof.className = 'proof'
+  proof.innerHTML = '<summary></summary><div></div>'
+  proof.firstChild.textContent = heads[6] ?? (isThai ? 'หลักฐาน' : 'Evidence')
+  proof.lastChild.append(...evidence.childNodes)
+  evidence.append(proof)
+}
+const rounds = [...document.querySelectorAll('#decisions > div.round:has(> h3):has(> .q)')]
+for (const round of rounds) {
+  const box = document.createElement('details')
+  box.className = 'round'
+  box.open = rounds.length === 1
+  const summary = document.createElement('summary')
+  const tally = document.createElement('span')
+  const many = round.querySelectorAll('.q').length
+  tally.textContent = isThai ? `${many} เรื่อง` : `${many} ${many === 1 ? 'decision' : 'decisions'}`
+  summary.append(round.querySelector('h3'), tally)
+  box.append(summary, ...round.childNodes)
+  round.replaceWith(box)
+}
+const alone = screen => {
+  const page = document.documentElement.dataset.page ?? ''
+  const source = screen.getAttribute('src') ?? ''
+  const path = page.startsWith('.hamcache/') ? plain(new URL(source, `file:///${page}`).pathname.slice(1)) : source
+  const note = document.createElement('p')
+  note.className = 'fallback alone'
+  const file = document.createElement('code')
+  file.textContent = path
+  note.append(
+    isThai
+      ? 'หน้านี้ถูกเปิดตรงๆ ในแผงของแอป จึงแสดงแบบร่างในกรอบนี้ไม่ได้ เปิดผ่านหน้าโปรเจ็ค หรือเปิดไฟล์ '
+      : 'This page was opened on its own in the app pane, so the draft cannot show in this frame. Open it from the project page, or open the file ',
+    file,
+  )
+  const frame = screen.closest('.screen') ?? screen
+  frame.replaceWith(note)
+}
+for (const figure of document.querySelectorAll('figure.draft')) {
+  const words = isThai ? ['ดูเต็มจอ', 'ปิด'] : ['Full view', 'Close']
+  const screen = figure.querySelector('iframe')
+  if (screen === null) continue
+  if (!['http:', 'https:', 'file:', 'about:'].includes(location.protocol) && !screen.hasAttribute('srcdoc')) {
+    alone(screen)
+    continue
+  }
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = words[0]
+  screen.inert = true
+  const toggle = isFull => {
+    figure.classList.toggle('full', isFull)
+    screen.inert = !isFull
+    document.documentElement.style.overflow = isFull ? 'hidden' : ''
+    button.textContent = words[isFull ? 1 : 0]
+    for (const other of [document.querySelector('header'), ...figure.parentElement.children]) if (other !== null && other !== figure) other.inert = isFull
+    if (!isFull) figure.scrollIntoView({ block: 'nearest' })
+  }
+  button.addEventListener('click', () => toggle(!figure.classList.contains('full')))
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && figure.classList.contains('full')) toggle(false)
+  })
+  figure.querySelector('figcaption').append(button)
+}
+for (const link of document.querySelectorAll('main a[href*="diagrams/"], main a[href*="drafts/"]')) link.target = '_blank'
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
+const sections = [...document.querySelectorAll('main > section')]
+const open = document.querySelectorAll('[data-ask="open"]').length
+const decided = document.querySelector('nav a[href="#decisions"]')
+let count = decided?.querySelector('.count') ?? null
+if (open > 0 && decided && count === null) {
+  count = document.createElement('span')
+  count.className = 'count'
+  decided.append(' ', count)
+}
+if (count !== null) {
+  if (open > 0) count.textContent = open
+  else count.remove()
+}
+if (open > 0) {
+  const badge = work?.querySelector('.meta .badge')
+  if (work?.dataset.status === 'done' && badge) {
+    badge.className = 'badge waiting'
+    badge.textContent = isThai ? `รอคุณตัดสิน ${open}` : `Waiting for you ${open}`
+  }
+}
+const drawn = new Map()
+for (const node of document.querySelectorAll('pre.mermaid')) {
+  drawn.set(node, node.textContent)
+  const reason = document.createElement('p')
+  reason.className = 'fallback'
+  const label = document.createElement('b')
+  label.textContent = isThai ? 'ใช้ Mermaid แทน archify เพราะ ' : 'Mermaid instead of archify because '
+  const missing = isThai ? 'ไม่ได้บันทึกปัญหาของ archify ไว้' : 'the archify problem was not recorded'
+  reason.append(label, node.dataset.archifyError?.trim() || missing)
+  node.after(reason)
+}
+const draw = async section => {
+  const nodes = section.querySelectorAll('pre.mermaid:not([data-processed])')
+  if (nodes.length === 0) return
+  const library = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').catch(() => null)
+  if (library === null) {
+    for (const node of nodes) {
+      if (node.nextElementSibling?.matches('.offline')) continue
+      const note = document.createElement('p')
+      note.className = 'fallback offline'
+      note.textContent = isThai ? 'วาดภาพไม่ได้เพราะโหลดตัววาด mermaid จากอินเทอร์เน็ตไม่ได้ ภาพจะขึ้นเมื่อเปิดหน้านี้ตอนต่ออินเทอร์เน็ต' : 'Not drawn: the mermaid library could not load from the internet. The drawing appears when this page is opened online.'
+      node.after(note)
+    }
+    return
+  }
+  const mermaid = library.default
+  mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' })
+  await mermaid.run({ nodes })
+}
+const docs = [...document.querySelectorAll('header nav a.doc')]
+const parts = docs.filter(link => link.querySelector('.no') !== null)
+const here = docs.findIndex(link => link.getAttribute('aria-current') === 'page')
+if (here >= 0) {
+  const at = parts.indexOf(docs[here])
+  const line = document.createElement('p')
+  line.className = 'where'
+  const said = document.createElement('span')
+  if (at < 0) said.textContent = isThai ? `แผนหลัก · แบ่งเป็น ${parts.length} phase` : `Main plan · ${parts.length} phases`
+  else {
+    const up = docs[0].cloneNode(true)
+    up.className = ''
+    line.append(up)
+    said.textContent = isThai ? `Phase ${at + 1} จาก ${parts.length}` : `Phase ${at + 1} of ${parts.length}`
+  }
+  line.append(said)
+  document.querySelector('main').prepend(line)
+}
+const pager = document.createElement('nav')
+pager.className = 'pager'
+pager.setAttribute('aria-label', isThai ? 'หัวข้อก่อนหน้าและถัดไป' : 'Previous and next section')
+document.querySelector('main').append(pager)
+const turn = section => {
+  const at = sections.indexOf(section)
+  const [back, ahead] = isThai ? ['ก่อนหน้า', 'ถัดไป'] : ['Previous', 'Next']
+  const following = here >= 0 && section.id === 'next' ? docs[here + 1] : undefined
+  const to = other => other && [`#${other.id}`, other.querySelector('h2').textContent]
+  const beyond = following && [following.getAttribute('href'), following.querySelector('.no + span').firstChild.textContent]
+  pager.replaceChildren(
+    ...[[to(sections[at - 1]), back], [beyond ?? to(sections[at + 1]), beyond ? (isThai ? 'Phase ถัดไป' : 'Next phase') : ahead]].flatMap(([other, word], side) => {
+      if (other === undefined) return []
+      const link = document.createElement('a')
+      const label = document.createElement('span')
+      link.href = other[0]
+      label.textContent = word
+      link.append(label, other[1])
+      link.classList.toggle('ahead', side === 1)
+      return [link]
+    }),
+  )
+}
+const show = section => {
+  for (const other of sections) {
+    if (other === section) other.removeAttribute('hidden')
+    else other.setAttribute('hidden', 'until-found')
+  }
+  for (const link of links) {
+    if (link.hash === `#${section.id}`) {
+      link.setAttribute('aria-current', 'true')
+      const fold = link.closest('details')
+      if (fold !== null) fold.open = true
+      link.parentElement.scrollTo({ left: link.offsetLeft - 60 })
+    } else link.removeAttribute('aria-current')
+  }
+  turn(section)
+  void draw(section)
+}
+const follow = () => {
+  const target = document.getElementById(plain(location.hash.slice(1)))
+  const section = target?.closest('main > section') ?? sections.find(other => other.id !== 'resume')
+  show(section)
+  for (let box = target?.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  if (target === null) {
+    const main = document.querySelector('main')
+    main.setAttribute('tabindex', '-1')
+    main.focus({ preventScroll: true })
+    return
+  }
+  const heading = target === section ? section.querySelector('h2') : target
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+  target.scrollIntoView()
+}
+for (const section of sections) section.addEventListener('beforematch', () => show(section))
+addEventListener('hashchange', follow)
+addEventListener('beforeprint', () => {
+  for (const box of document.querySelectorAll('main details:not(.talk)')) box.open = true
+})
+document.addEventListener('themechange', () => {
+  for (const [node, source] of drawn) {
+    node.textContent = source
+    node.removeAttribute('data-processed')
+  }
+  for (const section of sections) if (!section.hasAttribute('hidden')) void draw(section)
+})
+follow()
+</script>
+</body>
+</html>

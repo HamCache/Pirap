@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="th" data-page=".hamcache/history/pirap-api-client/phases/05-load-test.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ช่วง 5: Load test</title>
+<style>
+:root {
+  color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  --bg: light-dark(#f8f8f5, #16191a);
+  --side: light-dark(#f0f1ec, #1a1e1f);
+  --surface: light-dark(#ffffff, #1f2425);
+  --ink: light-dark(#263231, #dde3e1);
+  --strong: light-dark(#14201f, #f0f4f3);
+  --muted: light-dark(#5a6664, #9ca8a5);
+  --line: light-dark(#e2e4dd, #303738);
+  --stage: light-dark(#e9ebe5, #1f2425);
+  --accent: light-dark(#1b6b63, #7cc7bb);
+  --accent-soft: light-dark(#e2eeea, #22393a);
+  --on-accent: light-dark(#ffffff, #10201e);
+  --wait: light-dark(#964b0a, #e6ae72);
+  --wait-soft: light-dark(#fcf5ea, #33281b);
+  --wait-line: light-dark(#e9cfa9, #5a4327);
+  --new-bg: light-dark(#e6f1e8, #1f3327);
+  --new-ink: light-dark(#2a6240, #9ccfae);
+  --edit-bg: light-dark(#f8efd9, #35301e);
+  --edit-line: light-dark(#cfa755, #8d7437);
+  --edit-ink: light-dark(#735012, #e0c27f);
+  --same-bg: light-dark(#eceee9, #2a3031);
+  --same-line: light-dark(#c3c9c2, #4a5354);
+  --same-ink: light-dark(#4e5a58, #b8c2c0);
+  --bad-bg: light-dark(#f8e7e3, #3b2522);
+  --bad-line: light-dark(#cf7465, #a35a4e);
+  --bad-ink: light-dark(#93321f, #f0a597);
+}
+* { box-sizing: border-box; }
+html { accent-color: var(--accent); scrollbar-color: var(--same-line) transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.8 system-ui, -apple-system, "Sukhumvit Set", "Noto Sans Thai", "Segoe UI", sans-serif; overflow-wrap: break-word; }
+h1, h2, h3 { color: var(--strong); line-height: 1.4; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; margin-block-end: 20px; }
+h3 { font-size: 1.15rem; margin-block: 40px 12px; }
+b { color: var(--strong); font-weight: 600; }
+p { margin-block: 0 14px; text-wrap: pretty; }
+p, li { max-inline-size: 68ch; }
+li { margin-block-end: 8px; }
+li::marker { color: var(--muted); }
+ul, ol { padding-inline-start: 1.4em; }
+a { text-decoration: none; }
+a[href] { color: var(--accent); }
+main a[href]:hover { opacity: 0.8; }
+main :is(.phases, .pager) a[href]:hover { opacity: 1; }
+:is(button, nav a, summary):active { opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--same-bg); color: var(--same-ink); padding: 2px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a code { color: inherit; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+a[target="_blank"]::after { content: " ↗"; }
+img { display: block; max-inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: 10px; }
+.meta { color: var(--muted); font-size: 0.94rem; }
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: var(--same-bg); color: var(--same-ink); }
+.badge:is(.done, .verified) { background: var(--new-bg); color: var(--new-ink); }
+.badge:is(.doing, .plan) { background: var(--accent-soft); color: var(--accent); }
+.badge:is(.assumed, .inconclusive) { background: var(--edit-bg); color: var(--edit-ink); }
+.badge:is(.blocked, .not-verified) { background: var(--bad-bg); color: var(--bad-ink); }
+.badge.waiting { background: var(--wait-soft); color: var(--wait); }
+.pips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-inline-end: 8px; vertical-align: middle; }
+.pips i { inline-size: 10px; block-size: 10px; border-radius: 50%; border: 1px solid var(--same-line); }
+.pips i[data-status="pass"] { background: var(--accent); border-color: var(--accent); }
+.pips i[data-status="fail"] { background: var(--bad-line); border-color: var(--bad-line); }
+.pips i[data-status="blocked"] { background: var(--edit-line); border-color: var(--edit-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.theme:hover { background: var(--same-bg); color: var(--ink); }
+.theme svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.work { display: grid; grid-template: 100dvh / 296px minmax(0, 1fr); }
+.work > header { position: relative; background: var(--side); border-inline-end: 1px solid var(--line); padding: 20px 14px 32px; overflow-y: auto; scrollbar-width: thin; }
+.work > main { position: relative; overflow-y: auto; }
+main:focus { outline: 0; }
+.work > header > :not(nav) { margin-inline: 12px 6px; }
+.work > header h1 { font-size: 1.2rem; line-height: 1.5; margin-block: 14px 8px; }
+.work > header .meta { margin-block-end: 20px; font-size: 0.88rem; }
+.back { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 0.92rem; }
+p.back { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+header nav { display: grid; gap: 1px; }
+header nav a[href] { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 12px; border-radius: 8px; color: var(--ink); font-size: 0.98rem; line-height: 1.5; }
+header nav a[href]:hover { background: var(--same-bg); }
+header nav a[href][aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+header nav a.doc[href] { min-block-size: 38px; font-size: 0.95rem; }
+header nav a.doc[href][aria-current="page"] { color: var(--strong); font-weight: 600; }
+header nav .open { display: grid; gap: 1px; margin: 0 0 10px 23px; padding-inline-start: 8px; border-inline-start: 1.5px solid var(--line); }
+header nav .open a[href] { min-block-size: 36px; padding-block: 5px; font-size: 0.93rem; }
+header nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 0.93rem; line-height: 1.5; cursor: pointer; list-style: none; }
+header nav summary::-webkit-details-marker { display: none; }
+header nav summary::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline: auto 3px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; rotate: 45deg; translate: 0 -2px; }
+header nav details[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+header nav summary:hover { background: var(--same-bg); }
+header nav details a[href] { min-block-size: 36px; padding-inline-start: 24px; font-size: 0.93rem; }
+header nav p { margin: 22px 12px 6px; color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+header nav a.empty { color: var(--muted); }
+header nav a.empty::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline-start: auto; border: 1.5px solid var(--same-line); border-radius: 50%; }
+.no { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1.5px solid var(--same-line); border-radius: 50%; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.no.done { border-color: transparent; background: var(--new-bg); color: var(--new-ink); }
+.no.doing { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.no.blocked { border-color: var(--bad-line); color: var(--bad-ink); }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count { min-inline-size: 22px; margin-inline-start: auto; padding-inline: 7px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); font-size: 0.8rem; font-weight: 600; line-height: 22px; text-align: center; }
+.count.plain { background: var(--same-bg); color: var(--same-ink); }
+main { padding: 56px clamp(18px, 5vw, 72px) 72px; }
+section, .pager, .where { max-inline-size: 860px; margin-inline: auto; }
+section { scroll-margin-block-start: 96px; }
+section > h2:focus { outline: none; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-block-end: 6px; color: var(--muted); font-size: 0.92rem; font-weight: 500; }
+.where a + span::before { content: "›"; margin-inline-end: 8px; }
+.lead { color: var(--strong); font-size: 1.2rem; line-height: 1.75; max-inline-size: 60ch; margin-block-end: 26px; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-block-start: 64px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.pager a { display: grid; padding: 10px 14px; border-radius: 10px; }
+.pager a:hover { background: var(--same-bg); }
+.pager .ahead { grid-column: 2; text-align: end; }
+.pager span { color: var(--muted); font-size: 0.85rem; }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px; margin-block: 26px; }
+.frame > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; }
+.frame > div + div { border-block-start: 1px solid var(--line); }
+.frame b { color: var(--muted); font-weight: 500; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-block: 14px; }
+.compare > div { padding: 18px 22px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.compare > div:last-child { border-color: transparent; background: var(--accent-soft); }
+.compare b:first-child { display: block; margin-block-end: 6px; color: var(--muted); font-size: 0.9rem; }
+.compare > div:last-child b:first-child { color: var(--accent); }
+.phases { margin-block: 30px 40px; }
+.phases > ol { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); list-style: none; }
+.phases li + li { border-block-start: 1px solid var(--line); }
+.phases li { max-inline-size: none; margin: 0; }
+.phases a[href] { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; padding: 16px 20px; border-radius: 13px; color: var(--ink); }
+.phases a[href]:hover { background: var(--accent-soft); }
+.phases .no { inline-size: 30px; block-size: 30px; font-size: 0.9rem; }
+.phases b { align-self: center; font-size: 1.05rem; }
+.phases .tally { align-self: center; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.phases .says { grid-column: 2 / -1; color: var(--muted); font-size: 0.96rem; line-height: 1.7; }
+.empty-note { color: var(--muted); max-inline-size: 64ch; }
+div.waiting { background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 14px; padding: 20px 22px 8px; margin-block: 0 28px; }
+div.waiting > h3 { margin-block-start: 0; color: var(--wait); }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 6px; margin-block: 0 14px; }
+.ask h3, .round h3 { margin-block-start: 0; }
+#decisions > h3[data-part] + * { margin-block-start: 0; }
+.round { margin-block: 0 12px; border-block-start: 1px solid var(--line); padding-block-start: 22px; }
+details.round { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 22px; }
+details.round > summary { display: flex; align-items: center; gap: 12px; margin-inline: -22px; padding: 14px 22px; border-radius: 14px; cursor: pointer; list-style: none; }
+details.round > summary::-webkit-details-marker { display: none; }
+details.round > summary::after { content: ""; flex: none; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; translate: 0 -2px; }
+details.round[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+details.round > summary:hover { background: var(--same-bg); }
+details.round > summary h3 { margin: 0; font-size: 1.05rem; }
+details.round > summary span { flex: none; color: var(--muted); font-size: 0.88rem; }
+.q { border-block-start: 1px solid var(--line); padding-block: 18px 8px; }
+.round:not(details) h3 + .q { border-block-start: 0; padding-block-start: 0; }
+.q:target { margin-inline: -22px; padding-inline: 22px; background: var(--accent-soft); outline: 0; }
+.q:last-child:target { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.q p { margin-block: 0 8px; }
+.q p:is(.advice, .answer, .touches, .replaces) { padding-inline-start: 5.4rem; position: relative; }
+.q p:is(.advice, .answer, .touches, .replaces) > b:first-child { position: absolute; inset-inline-start: 0; color: var(--muted); font-size: 0.88rem; font-weight: 400; line-height: 2.1; }
+.q p.answer { color: var(--strong); }
+.q p.answer > b:first-child { color: var(--accent); font-weight: 600; }
+.q p.replaced { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--edit-bg); color: var(--edit-ink); font-size: 0.88rem; }
+.who { display: inline-block; margin-inline-start: 2px; padding: 0 9px; border-radius: 999px; background: var(--same-bg); color: var(--same-ink); font-size: 0.8rem; line-height: 1.7; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin-block: 16px; scrollbar-width: thin; }
+table { inline-size: 100%; border-collapse: collapse; font-size: 0.96rem; line-height: 1.7; }
+th, td { text-align: start; vertical-align: top; padding: 14px 16px; border-block-end: 1px solid var(--line); min-inline-size: 5.5em; }
+th:first-child, td:first-child { min-inline-size: 0; }
+tbody tr:last-child > * { border-block-end: 0; }
+thead th { padding-block: 10px; color: var(--muted); font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
+.gate-status b { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; }
+tr[data-status="todo"] .gate-status b { background: var(--same-bg); color: var(--same-ink); }
+tr[data-status="pass"] .gate-status b { background: var(--new-bg); color: var(--new-ink); }
+tr[data-status="fail"] .gate-status b { background: var(--bad-bg); color: var(--bad-ink); }
+tr[data-status="blocked"] .gate-status b { background: var(--edit-bg); color: var(--edit-ink); }
+table.gates, .gates tbody { display: block; }
+.gates thead { display: none; }
+.gates tr { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: 8px; padding: 18px 22px; border-block-end: 1px solid var(--line); }
+.gates tr:last-child { border-block-end: 0; }
+.gates td { position: relative; grid-column: 2 / -1; min-inline-size: 0; padding: 0 0 2px; border: 0; color: var(--muted); font-size: 0.93rem; }
+.gates td:nth-child(1) { grid-area: 1 / 1; font-variant-numeric: tabular-nums; }
+.gates td:nth-child(2) { grid-area: 1 / 2; padding-block-end: 6px; color: var(--strong); font-size: 1.02rem; }
+.gates td.gate-status { grid-area: 1 / 3; }
+.gates td[data-label] { padding-inline-start: 5.4rem; }
+.gates td[data-label]::before { content: attr(data-label); position: absolute; inset-inline-start: 0; font-size: 0.86rem; line-height: 1.85; }
+.proof > summary { inline-size: fit-content; padding-block: 4px; color: var(--accent); cursor: pointer; }
+.proof > div { margin-block: 4px 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof code { background: none; padding: 0; }
+
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.stages li { position: relative; margin: 0; padding-block-start: 12px; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+.stages li::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 4px; border-radius: 2px; background: var(--same-line); opacity: 0.6; }
+.stages li:is(.done, .now)::before { background: var(--accent); opacity: 0.45; }
+.stages li.now { color: var(--strong); font-weight: 600; }
+.stages li.now::before { opacity: 1; }
+.stages li.skip::before { block-size: 0; border-block-start: 2px dashed var(--same-line); border-radius: 0; background: none; opacity: 1; }
+.skips { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 620px) {
+  .stages li:not(.now) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stages li.now { white-space: nowrap; }
+  .stages li:nth-child(n + 5).now span { position: absolute; inset-inline-end: 0; }
+}
+.talk { margin-block-end: 14px; }
+.talk summary { inline-size: fit-content; padding-block: 8px; color: var(--accent); cursor: pointer; }
+.talk .prompt { background: var(--surface); }
+.prompt { font-family: inherit; white-space: pre-wrap; max-inline-size: 72ch; }
+.prompt code { font: inherit; color: var(--ink); }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy button { min-block-size: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.copy button:hover { filter: brightness(1.12); }
+.draft { --scale: 0.7; margin: 16px 0 28px; padding: 0 16px 16px; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; }
+.draft figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.draft figcaption :is(a, code) { background: none; padding: 0; overflow-wrap: anywhere; }
+.draft button { margin-inline-start: auto; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--same-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; cursor: pointer; }
+.draft button:hover { border-color: var(--accent); color: var(--accent); }
+.screen { block-size: min(70vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.draft iframe { display: block; inline-size: calc(100% / var(--scale)); block-size: calc(100% / var(--scale)); scale: var(--scale); transform-origin: 0 0; border: 0; }
+.draft.full { --scale: 1; position: fixed; inset: 0; z-index: 1; max-inline-size: none; margin: 0; border: 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.draft.full .screen { block-size: auto; }
+
+pre.mermaid { margin-block-end: 8px; }
+.draft .alone { margin: 0; }
+.fallback { margin-block: 0 8px; padding: 10px 14px; background: var(--edit-bg); color: var(--edit-ink); border-radius: 10px; }
+.diagram { overflow-x: auto; margin-block: 16px; background: light-dark(#f4f5f7, #020617); border: 1px solid var(--line); border-radius: 14px; }
+.diagram img { inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; border: 0; border-radius: 0; }
+@media (pointer: coarse) {
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { min-block-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (width < 900px) {
+  .work { display: block; }
+  .work > header { border-inline-end: 0; padding: 10px 18px 0; }
+  .work > header > :not(nav) { margin-inline: 0; }
+  .work > header h1 { margin-block: 6px 4px; }
+  .work > header .meta { margin-block-end: 8px; }
+  header nav, header nav .open, header nav details[open] { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
+  header nav { margin-inline: -18px; padding: 4px 14px 10px; border-block-end: 1px solid var(--line); }
+  header nav:has(.open) { flex-wrap: wrap; }
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { flex: none; max-inline-size: 260px; min-block-size: 44px; padding-inline: 12px; }
+  header nav details, header nav details::details-content { flex: none; display: flex; }
+  header nav .open { order: 1; flex: 0 0 100%; margin: 4px 0 0; padding: 0; border: 0; }
+  header nav a.doc:has(.no) { padding-inline: 8px; }
+  header nav a.doc:has(.no) > span:not(.no) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header nav a.doc[aria-current="page"] { background: var(--same-bg); }
+  header nav p { flex: none; align-self: center; overflow: hidden; inline-size: 1px; block-size: 24px; margin: 0 8px; border-inline-start: 1px solid var(--same-line); white-space: nowrap; }
+  main { padding-block: 28px 48px; }
+  section { scroll-margin-block-start: 48px; }
+  h2 { font-size: 1.5rem; }
+  .lead { font-size: 1.1rem; }
+  .frame > div { grid-template-columns: minmax(0, 1fr); }
+  .draft { --scale: 0.5; padding: 0 12px 12px; }
+  .diagram img { min-inline-size: 680px; max-inline-size: none; }
+  .gates tr { grid-template-columns: 2.4rem minmax(0, 1fr) auto; padding: 16px; }
+  .gates td:nth-child(n + 3):not(.gate-status) { grid-column: 1 / -1; }
+}
+@media print {
+  .work { display: block; }
+  .work > * { overflow: visible; }
+  header nav, .back, .pager, .theme { display: none; }
+  section { content-visibility: visible !important; margin-block-end: 32px; }
+}
+</style>
+<script>
+const scheme = document.querySelector('meta[name="color-scheme"]')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => (scheme.content === 'light dark' ? systemDark.matches : scheme.content === 'dark')
+const restoreTheme = () => {
+  try {
+    const stored = localStorage.getItem('hamcache-color-scheme')
+    scheme.content = ['light', 'dark'].includes(stored) ? stored : 'light dark'
+  } catch {}
+}
+const remember = choice => {
+  const url = new URL(location.href)
+  try {
+    if (choice === 'system') localStorage.removeItem('hamcache-color-scheme')
+    else localStorage.setItem('hamcache-color-scheme', choice)
+    url.searchParams.delete('scheme')
+  } catch {
+    url.searchParams.set('scheme', choice)
+  }
+  try {
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  } catch {}
+}
+const linked = new URLSearchParams(location.search).get('scheme')
+let chosen = ['light', 'dark', 'system'].includes(linked) ? linked : null
+restoreTheme()
+if (chosen !== null) {
+  scheme.content = chosen === 'system' ? 'light dark' : chosen
+  remember(chosen)
+}
+const carry = event => {
+  const link = event.target.closest?.('a[href]')
+  if (!link || !/^https?:$/.test(location.protocol)) return
+  const url = new URL(link.href, location.href)
+  const choice = scheme.content === 'light dark' ? (chosen === 'system' ? 'system' : null) : scheme.content
+  if (choice === null || url.host !== location.host || (url.pathname === location.pathname && url.search === location.search)) return
+  url.searchParams.set('scheme', choice)
+  link.href = url.href
+}
+addEventListener('click', carry, true)
+addEventListener('auxclick', carry, true)
+document.addEventListener('DOMContentLoaded', () => {
+  const words = document.documentElement.lang.startsWith('th') ? ['เปลี่ยนเป็นธีมสว่าง', 'เปลี่ยนเป็นธีมมืด'] : ['Switch to the light theme', 'Switch to the dark theme']
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'theme'
+  const paint = () => {
+    button.title = words[isDark() ? 0 : 1]
+    button.setAttribute('aria-label', button.title)
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isDark() ? sun : moon}</svg>`
+  }
+  const announce = () => document.dispatchEvent(new Event('themechange'))
+  button.addEventListener('click', () => {
+    const target = isDark() ? 'light' : 'dark'
+    const isSystem = (target === 'dark') === systemDark.matches
+    chosen = isSystem ? 'system' : target
+    scheme.content = isSystem ? 'light dark' : target
+    remember(chosen)
+    announce()
+  })
+  const refresh = () => {
+    restoreTheme()
+    announce()
+  }
+  document.addEventListener('themechange', paint)
+  systemDark.addEventListener('change', announce)
+  addEventListener('storage', refresh)
+  addEventListener('pageshow', event => event.persisted && refresh())
+  document.querySelector('.top')?.append(button)
+  paint()
+})
+</script>
+</head>
+<body>
+<div class="work">
+<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2027-01-02">
+  <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
+  <h1>ช่วง 5: Load test</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2027-01-02</p>
+  <nav aria-label="หัวข้อในหน้านี้">
+    <a class="doc" href="../plan.html">แผนหลัก</a>
+    <p>แบ่งเป็น 9 phase</p>
+    <a class="doc" href="00-glass-lab.html"><span class="no plan">0</span><span>ช่วง 0: ตัวทดลอง Wails, กระจก และทรัพยากรเครื่อง<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="01-workspace.html"><span class="no plan">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="02-request.html"><span class="no plan">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="05-load-test.html" aria-current="page"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
+    <div class="open">
+    <a href="#frame">ภาพรวม</a>
+    <a href="#decisions">การตัดสินใจ</a>
+    <a href="#design">การออกแบบ</a>
+    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
+    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
+    <a href="#next" class="empty">ส่งมอบและขั้นต่อไป<span class="sr"> · ยังว่าง</span></a>
+    <details>
+    <summary>ข้อมูลประกอบ</summary>
+    <a href="#context" class="empty">บริบท<span class="sr"> · ยังว่าง</span></a>
+    <a href="#glossary" class="empty">คำศัพท์<span class="sr"> · ยังว่าง</span></a>
+    <a href="#units">งานย่อย</a>
+    <a href="#tests">การทดสอบ</a>
+    </details>
+    </div>
+    <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="07-mock-server.html"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="08-ai.html"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
+  </nav>
+</header>
+<main>
+
+<section id="frame">
+  <h2>ภาพรวม</h2>
+  <p class="lead">ตั้งแผนยิง request ในฟอร์ม หรือเขียนและรัน script ของ k6 ได้ทุกแบบ เห็นกราฟสด เก็บผลใน History และสร้าง script จากงานที่มีอยู่ได้</p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/05-load-test.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/18</b></p>
+  <div class="frame">
+    <div><b>Goal</b><span>คนที่เคยใช้ k6 ตั้งแผนและอ่านผลในพิราบได้ทันที และใช้ script ของ k6 ที่มีอยู่แล้วได้ครบทุกความสามารถ</span></div>
+    <div><b>Smallest change</b><span>ตัวยิงโหลดของพิราบที่เขียนด้วย Go, executor 6 แบบ, thresholds, หน้า Load test, ตัวรัน k6 ที่ผู้ใช้ติดตั้งไว้ และตัวสร้าง script ของ k6</span></div>
+    <div><b>Done check</b><span>แผนเดียวกันบนเครื่องเดียวกัน จำนวน request ต่อวินาทีต่างจาก k6 ไม่เกิน 10% และทุกแถวที่รองรับในตารางความครอบคลุมรันผ่านพิราบได้ (T1 และ T11)</span></div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>การตัดสินใจ</h2>
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>Q476: ให้ script ของ k6 รันด้วย k6 ที่ผู้ใช้ติดตั้งเองในเครื่อง ใช่ไหม: ใช่ เจ้าของยืนยันแผนนี้เมื่อ 2027-01-02 <span class="who">ผู้ใช้</span></li>
+    <li>Q484: ให้ export Collection, โฟลเดอร์ และ Flow เป็น script ของ k6 ด้วย โดยไม่แปลง pm script ใช่ไหม: ใช่ เจ้าของยืนยันแผนนี้เมื่อ 2027-01-02 <span class="who">ผู้ใช้</span></li>
+  </ul>
+  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
+      <h3>Q484: ให้ export Collection, โฟลเดอร์ และ Flow เป็น script ของ k6 ด้วย โดยไม่แปลง pm script ใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ส่วนที่ไม่แปลงเข้ารายงานและมีคำอธิบายใน script</p>
+      <p><b>เพราะ:</b> ได้ script หลายขั้นจากงานที่มีอยู่ แต่ต้องเขียนส่วนของ pm script เองใน k6</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>Q476: ให้ script ของ k6 รันด้วย k6 ที่ผู้ใช้ติดตั้งเองในเครื่อง ใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ส่วนแผนแบบฟอร์มยังใช้ตัวยิงของพิราบ</p>
+      <p><b>เพราะ:</b> ได้ครบทุกความสามารถของ k6 และผลตรงกับ k6 แต่คนที่จะใช้ script ต้องติดตั้ง k6 ก่อน</p>
+    </article>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 77 · รองรับ k6 เต็มรูปแบบหมายถึงอะไร</h3>
+    <div class="q" id="q476">
+      <p><b>Q476</b> · จะรองรับ k6 ให้ครบทุกความสามารถด้วยวิธีไหน</p>
+      <p class="advice"><b>แนะนำ</b> มี load test สองแบบ และรัน script ด้วย k6 ตัวจริง</p>
+      <p class="answer"><b>เลือก</b> มี load test สองแบบในเมนูเดียวกัน · แผนในพิราบ: ฟอร์ม ยิงด้วยตัวยิง Go ตาม Q9 และ Q64 ไม่ต้องติดตั้งอะไร · Script ของ k6: ไฟล์ .js หรือ .ts ที่เขียน แก้ รัน ดูกราฟสด และเก็บผลในพิราบ โดยพิราบสั่ง k6 ที่ผู้ใช้ติดตั้งไว้ให้รัน จึงใช้ได้ทุกอย่างที่ k6 รุ่นนั้นทำได้ รวม groups, custom metrics, ไฟล์ข้อมูล, gRPC, WebSocket, browser และ extensions · ไม่เขียน API ของ k6 ขึ้นใหม่บนตัวรัน script ของพิราบ เพราะจะตามไม่ทันและผลจะไม่ตรงกับ k6 <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/loadgen</code> <code>packages/domain</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q477">
+      <p><b>Q477</b> · k6 มาจากไหน และรุ่นไหนใช้ได้</p>
+      <p class="advice"><b>แนะนำ</b> ใช้ตัวที่ผู้ใช้ติดตั้งเอง ไม่แถมมากับแอป</p>
+      <p class="answer"><b>เลือก</b> พิราบไม่แถมและไม่ดาวน์โหลด k6 เพราะ k6 ใช้ licence AGPL-3.0 ซึ่งกติกา licence ของโปรเจ็คต้องถามเจ้าของก่อน · หาใน PATH ของ shell, /opt/homebrew/bin และ /usr/local/bin หรือให้ผู้ใช้เลือกไฟล์ใน Settings ค่านี้เก็บในเครื่อง ไม่อยู่ใน workspace · ใช้ได้ตั้งแต่ k6 2.0.0 รุ่นเก่ากว่านั้นบอกให้อัปเดตและไม่รัน · ไม่พบ k6 แล้วบอกคำสั่ง brew install k6 พร้อมปุ่มคัดลอก ส่วนแผนในพิราบยังใช้ได้ตามปกติ · บน Windows และ Linux ตาม <a href="../plan.html#q951">Q951</a> <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/store</code> <code>packages/ui</code> <code>.hamcache/memory/licence.md</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q493">Q493</a></p>
+    </div>
+    <div class="q" id="q478">
+      <p><b>Q478</b> · script ของ k6 เก็บที่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> เป็นไฟล์ k6 ธรรมดาใน workspace</p>
+      <p class="answer"><b>เลือก</b> script เป็นไฟล์ธรรมดาที่ใดก็ได้ใน workspace และไม่ถูกเติมอะไรของพิราบ จึงรันด้วย k6 run นอกแอปหรือใน CI ได้เหมือนเดิม · loadtests/ชื่อ.yaml เก็บเส้นทางของ script แบบเทียบกับ workspace กับค่าตั้งของการรัน · script ใหม่สร้างที่ loadtests/ชื่อ.js · script ที่อยู่นอก workspace ต้องคัดลอกเข้ามาก่อน พร้อมไฟล์ที่ import และ open() ใช้ · แก้แล้วเป็นร่างผูกกับ branch ตาม Q51 การรันใช้ฉบับบนหน้าจอ โดยเขียนไฟล์ชั่วคราวสิทธิ์ 0600 ไว้ข้าง script เพื่อให้ import แบบเทียบตำแหน่งยังใช้ได้ แล้วลบเมื่อจบ ไฟล์นี้ไม่ขึ้นในเมนู Git <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/store</code> <code>packages/application</code></p>
+    </div>
+    <div class="q" id="q479">
+      <p><b>Q479</b> · กันอันตรายจาก script ของ k6 อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ถามก่อนรันครั้งแรก และถามใหม่เมื่อโค้ดเปลี่ยนจากนอกพิราบ</p>
+      <p class="answer"><b>เลือก</b> k6 ไม่มี sandbox: ลองแล้ว open('/etc/hosts') อ่านได้ และ script ส่งข้อมูลออกเครือข่ายได้ พิราบจึงไม่รันจนกว่าผู้ใช้จะกดเชื่อถือ · หน้าต่างถามบอกว่า script อ่านไฟล์ในเครื่องได้, ไฟล์และ URL ที่ import, extension ที่ต้องใช้ และไฟล์ที่การรันจะเขียน · ความเชื่อถือผูกกับค่า hash ของ script, ไฟล์ที่ import ต่อกันทั้งหมด และค่าตั้งของการรัน เก็บในเครื่อง ไม่อยู่ใน git · ผู้ใช้แก้เองในพิราบไม่ต้องถามใหม่ แต่ pull, สลับ branch, โปรแกรมอื่น หรือ AI แก้ ต้องถามใหม่ · การดาวน์โหลด extension ปิดไว้ก่อน (K6_AUTO_EXTENSION_RESOLUTION=false) เปิดได้ทีละ script ในหน้าต่างเดียวกัน · กดเชื่อถือได้ในแอปเท่านั้น ไม่ผ่าน MCP <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q489">Q489</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 78 · รัน k6 จากพิราบและอ่านผลอย่างไร</h3>
+    <div class="q" id="q480">
+      <p><b>Q480</b> · กราฟสดของ script มาจากไหน</p>
+      <p class="advice"><b>แนะนำ</b> อ่านทุกจุดที่ k6 ส่งออก แล้วรวมเป็นรายวินาที</p>
+      <p class="answer"><b>เลือก</b> k6 ส่ง --out json เข้า named pipe สิทธิ์ 0600 ในโฟลเดอร์ชั่วคราว พิราบรวมเป็นรายวินาทีแล้วทิ้งข้อมูลดิบ จึงไม่กินที่ดิสก์ · ไม่ใช้ REST API เป็นหลัก เพราะ p95 ของมันเป็นค่าสะสมตั้งแต่เริ่ม ไม่ใช่ของวินาทีนั้น · สรุปท้ายมาจาก --summary-export แบบ --new-machine-readable-summary · การส่งออกนี้มีราคา: วัดกับ server ในเครื่องที่ 50 VUs ได้ request ต่อวินาทีน้อยลงประมาณ 12% เมื่อ k6 วิ่งเต็มที่ หน้าจอจึงบอกเรื่องนี้ และมีสวิตช์ปิดกราฟสดที่เหลือแค่สรุปท้าย · metric ที่พิราบไม่รู้จักแสดงเป็นกราฟทั่วไปตามชนิด Counter, Gauge, Rate หรือ Trend <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/ui</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q491">Q491</a></p>
+    </div>
+    <div class="q" id="q481">
+      <p><b>Q481</b> · script ใช้ตัวแปรและค่าลับของ Environment อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ค่าธรรมดาเป็น __ENV ค่าลับผ่าน k6/secrets</p>
+      <p class="answer"><b>เลือก</b> ตัวแปรธรรมดาที่ script อ้างชื่อส่งเป็น __ENV ผ่าน environment ของ process · ค่าลับส่งทาง k6/secrets เท่านั้น ด้วย --secret-source=file=/dev/fd/N จึงไม่อยู่ในคำสั่ง ในไฟล์ หรือใน environment ลองแล้ว k6 2.4.0 อ่านได้และปิดค่าใน log เป็น ***SECRET_REDACTED*** · script ที่อ้าง __ENV ด้วยชื่อของค่าลับไม่ได้ค่านั้น และพิราบบอกบรรทัดพร้อมวิธีแก้ · process ของ k6 ไม่ได้รับ environment ของพิราบทั้งหมด ได้แค่ PATH, HOME, TMPDIR, ค่า proxy และตัวแปรที่เลือก · ข้อความ log, ชื่อ check, tag และ URL ผ่านตัวปิดค่าลับของพิราบอีกชั้นก่อนแสดงและก่อนเก็บ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q490">Q490</a></p>
+    </div>
+    <div class="q" id="q482">
+      <p><b>Q482</b> · ผลของการรันมีกี่แบบ และหยุดอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ใช้สี่แบบเดิมของ Q84 และเพิ่มสองแบบ</p>
+      <p class="answer"><b>เลือก</b> exit 0 ผ่าน · exit 99 ไม่ผ่านเกณฑ์ และเมื่อ log มี stopping test prematurely นับเป็นหยุดเองตามเกณฑ์ · exit 105 ผู้ใช้หยุด · เพิ่มสองแบบ: script สั่งหยุดหรือสั่งไม่ผ่านเอง (exit 108 กับ 110) ถือว่าไม่ผ่านและแสดงข้อความของ script กับ script ผิดพลาดหรือ k6 จบผิดปกติ (exit 107 และเลขอื่น) ไม่มีคำตัดสิน แสดงบรรทัดที่ผิด · กดหยุดส่ง SIGINT เพื่อให้ k6 ทำ teardown กดอีกครั้งหรือครบ gracefulStop แล้วยังไม่จบจึงบังคับปิดทั้งกลุ่ม process · ปิดพิราบแล้วไม่มี k6 หรือเบราว์เซอร์ค้าง · รายงาน HTML และ History ใช้คำเดียวกัน · บน Windows และ Linux ตาม <a href="../plan.html#q951">Q951</a> <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/domain</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/loadtest-report.html</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q497">Q497</a></p>
+    </div>
+    <div class="q" id="q483">
+      <p><b>Q483</b> · ค่าที่ตั้งได้เฉพาะตอนสั่ง k6 run ตั้งที่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> แผงการรันสำหรับค่าที่ใช้บ่อย และช่อง arguments สำหรับที่เหลือ</p>
+      <p class="answer"><b>เลือก</b> แผงการรันมี: เลือก scenario, ลองหนึ่งรอบ (--once), tags, ข้าม setup หรือ teardown, ไม่ตรวจ thresholds, output เพิ่ม และสวิตช์กราฟสด · ที่เหลือพิมพ์ในช่อง arguments เพิ่ม ซึ่งรับทุก flag ของ k6 run ยกเว้นที่พิราบใช้เอง: --address, --secret-source, --summary-export, --summary-mode, --new-machine-readable-summary, --log-format, --log-output, --quiet, --linger และ --paused ซึ่งเริ่มแล้วไปต่อไม่ได้เพราะ k6 รุ่น 2 ไม่มีคำสั่ง resume พิมพ์ flag เหล่านี้แล้วบอกเหตุผล · พิราบใส่ --no-usage-report ให้เสมอ เพราะพิราบไม่ส่งข้อมูลการใช้งาน · แต่ละ argument ส่งเป็นคำแยกกัน ไม่ผ่าน shell · options ใน script ไม่ถูกพิราบเขียนทับ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/domain</code> <code>packages/ui</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q492">Q492</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 79 · สร้าง แปลง และแก้ script ของ k6</h3>
+    <div class="q" id="q484">
+      <p><b>Q484</b> · export เป็น script ของ k6 จากอะไรได้บ้าง</p>
+      <p class="advice"><b>แนะนำ</b> จากแผน, Request, โฟลเดอร์, Collection และ Flow</p>
+      <p class="answer"><b>เลือก</b> จากแผนในพิราบตามเดิม และเพิ่ม Request, โฟลเดอร์, Collection กับ Flow · เลือกได้ว่าบันทึกเป็นไฟล์ หรือสร้างเป็น load test แบบ script ใน workspace · โฟลเดอร์กลายเป็น group, HTTP และ GraphQL เป็น k6/http, gRPC เป็น k6/net/grpc, WebSocket เป็น k6/websockets, ค่าส่งต่อ เงื่อนไข วนซ้ำ และหน่วงเวลาของ Flow เป็นโค้ด JavaScript, ตัวแปรเป็น __ENV และค่าลับเป็น secrets.get() ที่มีแต่ชื่อ · pm script ไม่ถูกแปลง เพราะ API ต่างกัน, Kafka กับ SSE ต้องใช้ extension และ Auth ที่ k6 ไม่มีในตัว · ทุกส่วนที่ไม่แปลงเข้ารายงาน และมีคำอธิบายตรงจุดนั้นใน script <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q485">
+      <p><b>Q485</b> · import script ของ k6 แล้วได้อะไร</p>
+      <p class="advice"><b>แนะนำ</b> ใช้ script เดิมเป็นค่าแรก และยังแปลงเป็นแผนได้</p>
+      <p class="answer"><b>เลือก</b> ตอน import เลือกหนึ่งในสอง: ใช้ script นี้เลย ซึ่งเป็นค่าแรกและไม่มีส่วนใดหาย หรือแปลงเป็นแผนในพิราบตาม Q65 เหมือนเดิมพร้อมรายงานส่วนที่แปลงไม่ได้ · รหัสที่เขียนตรงใน script: แบบแรกไม่แก้ script ให้เอง แต่เตือนบรรทัดที่พบด้วยตัวตรวจก่อนบันทึกตาม Q70 และเสนอย้ายไป *.secret พร้อมเปลี่ยนโค้ดเป็น secrets.get() แบบที่สองย้ายไป *.secret ตามเดิม <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q486">
+      <p><b>Q486</b> · แผนในพิราบต้องเติมอะไรให้ตรงกับ k6</p>
+      <p class="advice"><b>แนะนำ</b> เติมค่าตั้งของ executor และ thresholds ให้ครบ</p>
+      <p class="answer"><b>เลือก</b> ทุกช่องของ executor ทั้ง 6 แบบพร้อมค่าเริ่มต้นเดียวกับ k6: startVUs, maxDuration, timeUnit, preAllocatedVUs, maxVUs, startRate, gracefulStop และ gracefulRampDown · thresholds ครบรูปแบบ: count, rate, value, avg, min, max, med และ p(N), กรองด้วย tag เช่น {status:200}, abortOnFail กับ delayAbortEval และ metric ในตัวของ HTTP ทุกตัว · แผนหนึ่งยังยิง Request หนึ่งรายการตาม Q64 งานที่มีหลาย scenario หรือหลายขั้นใช้ script ซึ่งสร้างจาก Flow ได้ตาม Q484 <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/loadgen</code> <code>packages/codec</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q487">
+      <p><b>Q487</b> · ช่องเขียน script ของ k6 ช่วยอะไรบ้าง</p>
+      <p class="advice"><b>แนะนำ</b> ใช้ช่องเขียนโค้ดเดิม พร้อมรายชื่อ API ของ k6</p>
+      <p class="answer"><b>เลือก</b> ใช้ช่องเขียนโค้ดของช่วง 2 และเติมคำให้ทุกโมดูลของ k6, options, ชื่อ metric, ชื่อตัวแปรใน __ENV และชื่อค่าลับใน secrets.get() · รายชื่อมาจากไฟล์ชนิดข้อมูลของ k6 ที่อยู่ในแอปตาม <a href="../plan.html#q954">Q954</a> และมีการทดสอบที่เทียบกับชื่อที่ k6 ตัวจริงส่งออก ชื่อใหม่ของ k6 รุ่นหลังจึงทำให้การทดสอบตกแทนที่จะหายเงียบ · ตรวจ script ด้วย k6 inspect หลังเชื่อถือแล้วเท่านั้น เพราะ inspect รันโค้ดช่วง init · แม่แบบตอนสร้าง: HTTP, หลาย scenario, ไฟล์ข้อมูล, gRPC, WebSocket และ browser <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/text</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q488">
+      <p><b>Q488</b> · มีอะไรของ k6 ที่ไม่ทำ</p>
+      <p class="advice"><b>แนะนำ</b> ไม่ทำส่วนที่ขึ้น cloud หรือ k6 ถอดไปแล้ว</p>
+      <p class="answer"><b>เลือก</b> ไม่มีปุ่มสำหรับ k6 cloud และการยิงจากหลายเครื่อง เพราะพิราบไม่มี cloud และทำงานในเครื่องเดียว script เป็นไฟล์ธรรมดาจึงสั่งเองใน terminal ได้ · ไม่ทำ k6 archive และ k6 new เพราะ git กับแม่แบบทำหน้าที่นี้แล้ว · ไม่เปิด web dashboard ของ k6 ให้เอง เพราะพิราบมีกราฟกับรายงานของตัวเอง แต่เปิดผ่านช่อง output เพิ่มได้ · pause, resume, scale, status และ externally-controlled ไม่มีใน k6 รุ่น 2 แล้ว แผนในพิราบยังมี externally-controlled ตาม Q65 <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/ui</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 80 · แก้ช่องว่างที่ผู้ตรวจอิสระพบในแผน k6</h3>
+    <div class="q" id="q489">
+      <p><b>Q489</b> · กันอันตรายจาก script ของ k6 อย่างไรเมื่อ script ซ่อนสิ่งที่ทำได้</p>
+      <p class="advice"><b>แนะนำ</b> จำความเชื่อถือเฉพาะเมื่อเห็นไฟล์โค้ดครบ</p>
+      <p class="answer"><b>เลือก</b> ก่อนเชื่อถือ พิราบอ่านแต่ข้อความของ script ด้วยตัวอ่านของตัวเอง ไม่เรียก k6 เลย เพราะ k6 deps ต่อไปยัง URL ที่ import · หน้าต่างถามบอกว่า script อ่าน สร้าง และเขียนทับไฟล์ใดก็ได้ที่ผู้ใช้เขียนได้ และส่งข้อมูลกับค่าลับออกเครือข่ายได้ แล้วแสดงสิ่งที่รู้ก่อนรัน: ไฟล์โค้ด, ไฟล์ที่เปิด, URL, extension และ output · ความเชื่อถือผูกกับ hash ของ script, โค้ดที่ import หรือ require(), ไฟล์ที่ open() ด้วยชื่อตรงๆ, ไฟล์ของ --config และค่าตั้งของการรัน เก็บในเครื่อง · ถ้ามี require() หรือ open() ที่คำนวณชื่อ, ชื่ออื่นที่ชี้ไป open, eval, Function หรือ import จาก URL พิราบไม่จำและถามทุกครั้งที่รัน พร้อมบอกเหตุผล · ผู้ใช้แก้เองในพิราบไม่ต้องถามใหม่ เฉพาะเมื่อฉบับก่อนแก้เชื่อถืออยู่แล้ว · pull, สลับ branch, โปรแกรมอื่น หรือ AI แก้ ต้องถามใหม่ · script ที่สร้างจาก Collection หรือ Flow และที่ import เริ่มแบบยังไม่เชื่อถือ · การดาวน์โหลด extension ปิดไว้และเปิดได้ทีละ script · กดเชื่อถือได้ในแอปเท่านั้น ไม่ผ่าน MCP <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q479">Q479</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q495">Q495</a></p>
+    </div>
+    <div class="q" id="q490">
+      <p><b>Q490</b> · ส่งตัวแปรและค่าลับให้ script อย่างไรโดยไม่ให้ค่าใน workspace สั่ง k6 ได้</p>
+      <p class="advice"><b>แนะนำ</b> ส่งเข้า __ENV อย่างเดียว และห้ามชื่อที่ระบบใช้</p>
+      <p class="answer"><b>เลือก</b> ตัวแปรธรรมดาทุกตัวของ Environment ส่งด้วย -e พร้อม --include-system-env-vars=false จึงอยู่ใน __ENV เท่านั้น และ script ที่คำนวณชื่อตัวแปรยังอ่านได้ · ไม่ส่งชื่อ K6_*, DYLD_*, LD_*, GO*, SSL_*, PATH, HOME, TMPDIR, SHELL และชื่อ proxy ทั้งจาก Environment และจาก -e หรือ --env ในช่อง arguments พร้อมบอกเหตุผล เพราะ K6_BROWSER_EXECUTABLE_PATH ทำให้ k6 รันโปรแกรมอื่นได้ · process ของ k6 ได้ environment ที่พิราบสร้างเองเท่านั้น และค่าของพิราบใส่ทีหลังสุด · ค่าลับส่งทาง file descriptor เฉพาะตัวที่ script เรียกชื่อใน secrets.get() หรือที่ผู้ใช้ติ๊กเพิ่ม · k6 รับค่าลับได้บรรทัดเดียว ค่าหลายบรรทัดเช่น PEM จึงไม่ส่ง และบอกชื่อกับวิธีแก้ก่อนรัน · ข้อความทุกชนิดจาก k6 ผ่านตัวปิดค่าลับของพิราบ ซึ่งตรวจทีละบรรทัดของค่าลับด้วย · บน Windows และ Linux ตาม <a href="../plan.html#q951">Q951</a> <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/domain</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q481">Q481</a></p>
+    </div>
+    <div class="q" id="q491">
+      <p><b>Q491</b> · อ่านผลของ k6 อย่างไรโดยไม่เปลี่ยนการทำงานของ script</p>
+      <p class="advice"><b>แนะนำ</b> ใช้สรุปแบบเดิมของ k6 และรันจากโฟลเดอร์ workspace</p>
+      <p class="answer"><b>เลือก</b> กราฟสดมาจาก --out json ผ่าน named pipe สิทธิ์ 0600 และรวมเป็นรายวินาทีตามเดิม พร้อมสวิตช์ปิด · สรุปท้ายมาจาก --summary-export โดยไม่ใส่ --new-machine-readable-summary เพราะ flag นั้นเปลี่ยนข้อมูลที่ handleSummary ได้รับและทำให้ script เดิมพัง ผู้ใช้ใส่เองได้ และพิราบอ่านได้ทั้งสองแบบ · k6 รันจากโฟลเดอร์ workspace ไฟล์ที่ handleSummary เขียนแบบเทียบตำแหน่งจึงอยู่ที่นั่น และ stdout ของมันอยู่ในแท็บ Log · ตาราง checks และ groups ใช้สรุปท้ายเป็นตัวจริง เพราะ systemTags ทำให้ผลสดไม่มีชื่อ check ได้ กรณีนั้นหน้าจอบอกว่าจะเห็นชื่อเมื่อรันจบ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q480">Q480</a></p>
+    </div>
+    <div class="q" id="q492">
+      <p><b>Q492</b> · flag ไหนของ k6 run ที่พิราบไม่รับ</p>
+      <p class="advice"><b>แนะนำ</b> มีรายการเดียว และที่เหลือรับทั้งหมด</p>
+      <p class="answer"><b>เลือก</b> แผงการรันมีตามเดิม: เลือก scenario, ลองหนึ่งรอบ, tags, ข้าม setup หรือ teardown, ไม่ตรวจ thresholds, output เพิ่ม และกราฟสด · ลองหนึ่งรอบใช้ได้กับ scenario เดียว เพราะ k6 ปฏิเสธเมื่อมีหลายตัว · รายการที่ไม่รับมีที่เดียว คือหัวข้อ flag ที่พิราบไม่รับ ในการออกแบบ และใช้กับชื่อยาว ชื่อสั้น แบบ --flag=ค่า และชื่อสั้นที่เขียนติดกัน · paused: true ใน script ถูกพบด้วย k6 inspect หลังเชื่อถือ และไม่รันพร้อมบอกเหตุผล · output เพิ่มไม่ผ่านตัวปิดค่าลับ หน้าจอจึงเตือน และไม่รับไฟล์ใน workspace ที่ git ไม่ได้ ignore · แต่ละ argument ส่งแยกกัน ไม่ผ่าน shell และพิราบใส่ --no-usage-report ให้เสมอ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/domain</code> <code>packages/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q483">Q483</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q496">Q496</a></p>
+    </div>
+    <div class="q" id="q493">
+      <p><b>Q493</b> · k6 มาจากไหน และรุ่นต่ำสุดคือรุ่นไหน</p>
+      <p class="advice"><b>แนะนำ</b> ผู้ใช้ติดตั้งเอง ตั้งแต่ 2.3.0</p>
+      <p class="answer"><b>เลือก</b> เหมือนเดิมทุกข้อ ยกเว้นรุ่นต่ำสุดเป็น 2.3.0 เพราะ --once กับ --scenario เริ่มมีในรุ่นนั้น · ความสามารถที่ใหม่กว่า 2.3.0 มีเลขรุ่นกำกับในการทดสอบ และข้อความของ k6 แสดงตามจริงเมื่อรุ่นในเครื่องยังไม่มี · พิราบไม่แถมและไม่ดาวน์โหลด k6 เพราะเป็น AGPL-3.0, หาใน PATH, /opt/homebrew/bin และ /usr/local/bin หรือให้เลือกไฟล์ใน Settings และค่านี้เก็บในเครื่อง · บน Windows และ Linux ตาม <a href="../plan.html#q951">Q951</a> <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/store</code> <code>packages/ui</code> <code>.hamcache/memory/licence.md</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q477">Q477</a></p>
+    </div>
+    <div class="q" id="q494">
+      <p><b>Q494</b> · ไฟล์ที่คัดลอก สร้าง และเขียนชั่วคราวปลอดภัยอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ไม่เอาไฟล์นอกโฟลเดอร์ของ script เข้ามาเอง</p>
+      <p class="answer"><b>เลือก</b> import คัดลอกเองเฉพาะไฟล์ในโฟลเดอร์ของ script หลังตามลิงก์จริงแล้ว ไฟล์อื่นเช่น ~/.aws/credentials หรือ ../../x แสดงเส้นทางเต็มแบบยังไม่ติ๊กให้ผู้ใช้เลือก และไม่เขียนนอก workspace · เส้นทางของ script ใน loadtests/ชื่อ.yaml ที่ออกนอก workspace ไม่ถูกเปิด · ไฟล์ชั่วคราวของร่างใช้ชื่อสุ่ม สร้างเมื่อยังไม่มีไฟล์นั้นเท่านั้น ไม่ตาม symlink และไฟล์ที่ค้างถูกลบตอนเปิดพิราบครั้งต่อไป · script ที่สร้างจากงานเขียนชื่อ URL และข้อความลงใน JavaScript แบบ escape ทุกตัว และไม่ใส่เนื้อ pm script ในคำอธิบาย บอกแค่ชื่อกับจำนวนบรรทัด <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/codec</code> <code>packages/application</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 81 · แก้ช่องว่างจากการตรวจแผน k6 รอบสอง</h3>
+    <div class="q" id="q495">
+      <p><b>Q495</b> · พิราบจำความเชื่อถือของ script เมื่อไร</p>
+      <p class="advice"><b>แนะนำ</b> จำเฉพาะเมื่อพิสูจน์ได้ว่าเห็นโค้ดครบ</p>
+      <p class="answer"><b>เลือก</b> จำเมื่อ script และทุกไฟล์ที่มัน import ใช้ open, require และ import เป็นการเรียกตรงด้วยชื่อไฟล์ตายตัวเท่านั้น และไม่มี eval, Function, .constructor, globalThis, global, ชื่ออื่นที่ชี้ไป open หรือ require และ import จาก URL · มีอย่างใดอย่างหนึ่งหรืออ่านข้อความไม่ออก ถามทุกครั้งที่รันพร้อมบอกบรรทัด · ความเชื่อถือผูกกับ hash ของ script, ทุกไฟล์โค้ด, ทุกไฟล์ที่ open() และค่าตั้งของการรัน เก็บในเครื่อง · ก่อนเชื่อถือไม่เรียก k6 เลย เพราะ k6 deps ต่อไปยัง URL ที่ import · หน้าต่างถามบอกว่า script อ่าน สร้าง เขียนทับไฟล์ และส่งข้อมูลกับค่าลับออกได้ แล้วแสดงสิ่งที่รู้ก่อนรัน · ผู้ใช้แก้เองในพิราบไม่ต้องถามใหม่เฉพาะเมื่อฉบับก่อนแก้เชื่อถืออยู่แล้ว แต่ pull, สลับ branch, โปรแกรมอื่น หรือ AI แก้ต้องถามใหม่ · script ที่สร้างจากงานหรือ import เริ่มแบบยังไม่เชื่อถือ · extension ดาวน์โหลดได้เมื่ออนุญาตทีละ script · กดเชื่อถือได้ในแอปเท่านั้น ไม่ผ่าน MCP · script ที่ผู้ใช้เชื่อถือแล้วยังทำได้ทุกอย่างที่ k6 ทำได้ รวมรันโค้ดที่ได้จากคำตอบของ server ความเชื่อถือไม่ใช่ sandbox <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q489">Q489</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q498">Q498</a></p>
+    </div>
+    <div class="q" id="q496">
+      <p><b>Q496</b> · flag และไฟล์ config ไหนของ k6 ที่พิราบไม่รับ</p>
+      <p class="advice"><b>แนะนำ</b> รายการเดียว และไม่รับไฟล์ config</p>
+      <p class="answer"><b>เลือก</b> เหมือนเดิมทุกข้อ ยกเว้นไม่รับ --config ด้วย เพราะไฟล์นั้นตั้ง output, linger และ paused ได้โดยไม่ผ่านรายการที่ไม่รับ และ k6 inspect มองไม่เห็น · พิราบส่งไฟล์ config ว่างของตัวเองทุกครั้ง ผลจึงไม่ขึ้นกับไฟล์ config ในเครื่อง ค่าเหล่านั้นใส่ใน options ของ script ได้ · แผงการรัน, ลองหนึ่งรอบกับ scenario เดียว, รายการที่เดียวซึ่งใช้กับชื่อยาว ชื่อสั้น แบบมีเครื่องหมายเท่ากับ แบบเขียนติดกัน และแบบรวมชื่อสั้นหลายตัวเช่น -vl, การพบ paused: true ด้วย k6 inspect หลังเชื่อถือ, คำเตือนของ output เพิ่ม, การไม่รับไฟล์ output ใน workspace ที่ git ไม่ได้ ignore, การไม่ผ่าน shell และ --no-usage-report คงเดิม <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/domain</code> <code>packages/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q492">Q492</a></p>
+    </div>
+    <div class="q" id="q497">
+      <p><b>Q497</b> · ผลของการรันมีกี่แบบ และหยุดอย่างไรโดยไม่ตัด teardown</p>
+      <p class="advice"><b>แนะนำ</b> บังคับปิดเมื่อกดครั้งที่สองเท่านั้น</p>
+      <p class="answer"><b>เลือก</b> ผลหกแบบตามเดิม: exit 0 ผ่าน · 99 ไม่ผ่านเกณฑ์ หรือหยุดเองตามเกณฑ์เมื่อ log ของ k6 เองมี stopping test prematurely โดยไม่นับบรรทัดที่มี source เป็น console ซึ่ง script เขียนเองได้ · ผู้ใช้กดหยุดแล้วเป็นผู้ใช้หยุดเสมอ แม้ถูกบังคับปิด · 108 กับ 110 script สั่งหยุดหรือสั่งไม่ผ่าน นับเป็นไม่ผ่าน · 107 และเลขอื่น ผิดพลาด ไม่มีคำตัดสิน · กดหยุดครั้งแรกส่ง SIGINT แล้วรอ teardown จนจบตามเวลาของ k6 หน้าจอบอกว่ากำลังทำ teardown · กดครั้งที่สองบังคับปิดทั้งกลุ่ม process · ปิดพิราบระหว่างรันถามก่อน แล้วส่ง SIGINT และบังคับปิดหลัง 5 วินาที · บน Windows และ Linux ตาม <a href="../plan.html#q951">Q951</a> <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/domain</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/loadtest-report.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q482">Q482</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 82 · เปลี่ยนวิธีจำความเชื่อถือของ script หลังตรวจรอบสาม</h3>
+    <div class="q" id="q498">
+      <p><b>Q498</b> · พิราบรู้ได้อย่างไรว่าต้องถามความเชื่อถือใหม่ เมื่อ script โหลดไฟล์ได้หลายทาง</p>
+      <p class="advice"><b>แนะนำ</b> ดูทุกไฟล์ใน workspace แทนการเดาว่า script โหลดอะไร</p>
+      <p class="answer"><b>เลือก</b> ความเชื่อถือผูกกับ hash ของทุกไฟล์ใน workspace ที่ git ติดตาม, script เอง, ทุกไฟล์ที่ตัวอ่านข้อความเห็นว่า script ใช้แม้อยู่นอก workspace หรือ git ไม่ได้ติดตาม และค่าตั้งของการรัน · workspace ที่ไม่มี git ใช้ทุกไฟล์ในโฟลเดอร์ · ไฟล์ใดเพิ่ม หาย หรือเปลี่ยนโดยไม่ได้มาจากผู้ใช้แก้ในพิราบ ถามใหม่ก่อนรัน พร้อมชื่อไฟล์ที่เปลี่ยน จึงครอบคลุม open, require, fs.open, Client.load และชื่อที่คำนวณโดยไม่ต้องไล่รูปแบบโค้ด · ผู้ใช้บันทึกไฟล์ในพิราบ ปรับ hash เฉพาะไฟล์นั้น และเฉพาะเมื่อ hash ก่อนแก้ตรงกับที่เชื่อถือไว้ ไฟล์อื่นที่มากับ pull จึงยังทำให้ถามใหม่ · AI แก้ไฟล์ใดใน workspace ผ่านพิราบ ถามใหม่ · import จาก URL ถามทุกครั้งที่รัน · ไฟล์ที่ git ไม่ได้ติดตามและตัวอ่านไม่เห็น ไม่ทำให้ถามใหม่ เพราะ pull เปลี่ยนไฟล์นั้นไม่ได้ และผลที่ handleSummary เขียนจะได้ไม่ทำให้ถามทุกรอบ · โฟลเดอร์ .git ไม่นับ · ข้อเสียคือ pull ที่เปลี่ยนไฟล์อื่นก็ถามใหม่ด้วย · นอกนั้นคงเดิม: ก่อนเชื่อถือไม่เรียก k6 เลย, หน้าต่างบอกว่า script อ่าน สร้าง เขียนทับไฟล์ และส่งข้อมูลกับค่าลับออกได้ แล้วแสดงสิ่งที่รู้ก่อนรัน, script ที่สร้างจากงานหรือ import เริ่มแบบยังไม่เชื่อถือ, extension ดาวน์โหลดได้เมื่ออนุญาตทีละ script, กดเชื่อถือได้ในแอปเท่านั้น ไม่ผ่าน MCP และความเชื่อถือไม่ใช่ sandbox script ที่เชื่อถือแล้วยังรันโค้ดจากคำตอบของ server ได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q495">Q495</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q499">Q499</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 83 · ปิดช่องของ workspace ที่เป็นโฟลเดอร์ย่อยหรือไม่มี git</h3>
+    <div class="q" id="q499">
+      <p><b>Q499</b> · ความเชื่อถือของ script ต้องดูไฟล์ไหนบ้าง</p>
+      <p class="advice"><b>แนะนำ</b> ทุกไฟล์ที่ git ติดตามใน repository ทั้งก้อน</p>
+      <p class="answer"><b>เลือก</b> ความเชื่อถือผูกกับ hash ของเนื้อไฟล์จริงบนดิสก์ ตรวจทันทีก่อนเริ่ม k6 ของ: ทุกไฟล์ที่ git ติดตามใน repository ที่ workspace อยู่ รวมไฟล์นอกโฟลเดอร์ workspace และใน submodule, script เอง, ทุกไฟล์ที่ตัวอ่านข้อความเห็นว่า script ใช้แม้ git ไม่ได้ติดตามหรืออยู่นอก repository และค่าตั้งของการรัน · workspace ที่ไม่มี git พิราบไม่จำ ถามทุกครั้งที่รันและบอกเหตุผล · import จาก URL ก็ถามทุกครั้ง · ไฟล์ใดเพิ่ม หาย หรือเปลี่ยนโดยไม่ได้มาจากผู้ใช้แก้ในพิราบ ถามใหม่ก่อนรัน พร้อมชื่อไฟล์ จึงครอบคลุมทุกทางที่ script โหลดไฟล์และชื่อที่คำนวณ โดยไม่ต้องไล่รูปแบบโค้ด · ผู้ใช้บันทึกไฟล์ในพิราบ ปรับ hash เฉพาะไฟล์นั้น และเฉพาะเมื่อ hash ก่อนแก้ตรงกับที่เชื่อถือไว้ หรือเป็นไฟล์ที่ผู้ใช้เพิ่งสร้างในพิราบ · AI แก้ไฟล์ใดผ่านพิราบ ถามใหม่ · ไฟล์ที่ git ไม่ได้ติดตามและตัวอ่านไม่เห็น ไม่ทำให้ถามใหม่ เพราะ pull เปลี่ยนไฟล์นั้นไม่ได้ ผลที่ handleSummary เขียนกับ history, drafts และ .state ของพิราบจึงไม่ทำให้ถามทุกรอบ · ข้อเสียคือ pull ที่เปลี่ยนไฟล์อื่นก็ถามใหม่ด้วย · นอกนั้นคงเดิม: ก่อนเชื่อถือไม่เรียก k6 เลย, หน้าต่างบอกว่า script อ่าน สร้าง เขียนทับไฟล์ และส่งข้อมูลกับค่าลับออกได้ แล้วแสดงสิ่งที่รู้ก่อนรัน, script ที่สร้างจากงานหรือ import เริ่มแบบยังไม่เชื่อถือ, extension ดาวน์โหลดได้เมื่ออนุญาตทีละ script, กดเชื่อถือได้ในแอปเท่านั้น ไม่ผ่าน MCP และความเชื่อถือไม่ใช่ sandbox script ที่เชื่อถือแล้วยังรันโค้ดจากคำตอบของ server ได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q498">Q498</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q500">Q500</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 84 · ปิดช่องของ repository ซ้อนกันและที่เก็บความเชื่อถือ</h3>
+    <div class="q" id="q500">
+      <p><b>Q500</b> · ความเชื่อถือของ script ดูไฟล์ไหน เก็บที่ไหน และมีขอบเขตแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> ดูทุก repository ที่ครอบหรืออยู่ใน workspace และเก็บนอก workspace</p>
+      <p class="answer"><b>เลือก</b> ไฟล์ที่ดู: ทุกไฟล์ที่ git ติดตามใน repository ที่ workspace อยู่, ทุก repository ที่ครอบอยู่ชั้นนอก, submodule และทุก repository ที่ซ้อนอยู่ข้างใน workspace หรือใน repository ที่ workspace อยู่ แม้โฟลเดอร์ถูก ignore, script เอง, ทุกไฟล์ที่ตัวอ่านข้อความเห็นว่า script ใช้ และค่าตั้งของการรัน · hash จากเนื้อไฟล์ทั้งไฟล์บนดิสก์ทันทีก่อนเริ่ม k6 symlink นับทั้งปลายทางและเนื้อไฟล์ปลายทาง และร่างที่ยังไม่บันทึกนับจากข้อความที่จะรันจริง · ถามทุกครั้งและบอกเหตุผลเมื่อ workspace ไม่มี git, อ่านรายการไฟล์ของ git ไม่ได้ หรือ script import จาก URL · ไฟล์ใดเพิ่ม หาย หรือเปลี่ยนโดยไม่ได้มาจากผู้ใช้แก้ในพิราบ ถามใหม่พร้อมชื่อไฟล์ รวมไฟล์ที่ git ติดตามซึ่ง handleSummary เขียนทับ · ผู้ใช้บันทึกไฟล์ในพิราบ ปรับ hash เฉพาะไฟล์นั้น เมื่อ hash ก่อนแก้ตรงกับที่เชื่อถือไว้ หรือเป็นไฟล์ที่ผู้ใช้พิมพ์สร้างเอง ไฟล์ที่ได้จาก import ไม่นับ · AI แก้ผ่านพิราบ ถามใหม่ · บันทึกความเชื่อถือและการอนุญาต extension เก็บที่ โฟลเดอร์ของแอปตาม Q945 ไม่อยู่ใน workspace และไม่มีไฟล์ใดใน workspace ถูกอ่านเป็นความเชื่อถือ · นอกนั้นคงเดิม: ก่อนเชื่อถือไม่เรียก k6 เลย, หน้าต่างบอกสิ่งที่ script ทำได้กับสิ่งที่รู้ก่อนรัน, script ที่สร้างจากงานหรือ import เริ่มแบบยังไม่เชื่อถือ, extension ดาวน์โหลดได้เมื่ออนุญาตทีละ script และกดเชื่อถือได้ในแอปเท่านั้น ไม่ผ่าน MCP · สิ่งที่ยอมรับ: ความเชื่อถือไม่ใช่ sandbox, script รันโค้ดจากคำตอบของ server ได้, ไฟล์นอก repository เหล่านี้ที่โหลดด้วยชื่อที่คำนวณไม่ถูกดู, ไฟล์ที่ git ไม่ได้ติดตามและตัวอ่านไม่เห็นไม่ถูกดู และไฟล์ที่เปลี่ยนในเสี้ยววินาทีระหว่างตรวจกับ k6 อ่านไม่ถูกจับ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/k6</code> <code>packages/application</code> <code>packages/store</code> <code>packages/ui</code> <code>packages/mcp</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q499">Q499</a></p>
+    </div>
+  </div>
+  <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
+  <ul>
+    <li>k6 2.4.0 ในเครื่องนี้ (ลองรัน 2027-01-02): <code>k6 deps --json</code> บอกไฟล์ที่ import และ extension ที่ต้องใช้โดยไม่รันโค้ด แต่ไม่เห็น <code>require()</code> กับ <code>open()</code> ส่วน <code>k6 inspect</code> รันโค้ดช่วง init</li>
+    <li>เลขที่ k6 จบด้วย (ลองรัน 2027-01-02): 0 ผ่าน, 99 ไม่ผ่านเกณฑ์ทั้งแบบรันจบและแบบ <code>abortOnFail</code>, 105 ได้ SIGINT, 107 script ผิดพลาด, 108 <code>test.abort()</code>, 110 <code>test.fail()</code> · log ของแบบ <code>abortOnFail</code> มีคำว่า stopping test prematurely</li>
+    <li>ราคาของการส่งผลสด (50 VUs, 5 วินาที, server Bun ที่หน่วง 5 ms, 2 รอบ, 2027-01-02): ไม่ส่ง 7,812 และ 8,198 req/s · <code>--out json</code> ลงไฟล์ 6,842 และ 7,245 req/s ไฟล์ละประมาณ 115 ถึง 121 MB · อ่าน REST API วินาทีละครั้ง 7,194 และ 8,193 req/s · named pipe รับ 238,566 บรรทัดใน 2 วินาทีโดยไม่ค้าง</li>
+    <li>ลองแล้วใน k6 2.4.0 (2027-01-02): <code>--secret-source=file=/dev/fd/3</code> อ่านค่าลับได้โดยไม่มีไฟล์ในดิสก์, ไฟล์ <code>.ts</code> รันได้ตรงๆ, <code>--summary-export</code> ยังเขียนเมื่อ script มี <code>handleSummary</code> แต่ไม่เขียนเมื่อใช้ <code>--summary-mode disabled</code>, และ <code>K6_AUTO_EXTENSION_RESOLUTION=false</code> ทำให้ <code>k6/x/redis</code> หยุดก่อนรัน</li>
+    <li>k6 2.0.0 ถอด <code>externally-controlled</code>, คำสั่ง pause, resume, scale, status และ <code>k6/experimental/redis</code> และไม่เปิด REST API เองแล้ว · 2.3.0 เพิ่ม <code>--once</code> กับ <code>--scenario</code> · 2.4.0 เตือนว่าจะถอด output influxdb กับ experimental-prometheus-rw (ที่มา: release notes ของ github.com/grafana/k6 อ่าน 2027-01-02)</li>
+    <li>ผู้ตรวจอิสระลองกับ k6 2.4.0 (2027-01-02): <code>K6_BROWSER_EXECUTABLE_PATH</code> รันโปรแกรมอื่นได้ทั้งจาก environment และจาก <code>-e</code>, <code>k6 deps</code> ต่อไปยัง URL ที่ script import, <code>--new-machine-readable-summary</code> เปลี่ยนข้อมูลของ <code>handleSummary</code>, ค่าลับสองบรรทัดทำให้ k6 หยุดและพิมพ์บางส่วนของค่า, <code>--once</code> ใช้กับหลาย scenario ไม่ได้ (exit 104) และ <code>handleSummary</code> เขียนทับไฟล์นอกโฟลเดอร์ได้</li>
+  </ul>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
+</section>
+
+<section id="design">
+  <h2>การออกแบบ</h2>
+  <p>ตัวยิงทำงานฝั่ง Go แยกจากหน้าจอใน WebView และส่งยอดสรุปให้กราฟวินาทีละครั้ง หน้าจอจึงไม่ช้าตามจำนวน request</p>
+  <h3>load test สองแบบ</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>แผนในพิราบ</th><th>Script ของ k6</th></tr></thead>
+    <tbody>
+      <tr><td>เหมาะกับ</td><td>ยิง Request หนึ่งรายการให้เร็วที่สุดที่จะเริ่มได้</td><td>งานหลายขั้น หลาย scenario หรือ script ที่ทีมมีอยู่แล้ว</td></tr>
+      <tr><td>ตัวยิง</td><td>Go ในพิราบ (<code>packages/loadgen</code>)</td><td>k6 ที่ผู้ใช้ติดตั้ง (<code>packages/k6</code>)</td></tr>
+      <tr><td>ไฟล์</td><td><code>loadtests/ชื่อ.yaml</code></td><td><code>.js</code> หรือ <code>.ts</code> ธรรมดา กับ <code>loadtests/ชื่อ.yaml</code> ที่เก็บค่าตั้งของการรัน</td></tr>
+      <tr><td>ผล</td><td colspan="2">กราฟสด คำตัดสิน History และรายงาน HTML แบบเดียวกัน</td></tr>
+    </tbody></table></div>
+  <p>ตอนรัน script: อ่านข้อความของ script และตรวจความเชื่อถือโดยยังไม่เรียก k6 แล้วเปิด k6 จากโฟลเดอร์ workspace พร้อมค่าลับทาง file descriptor จากนั้นอ่านผลจาก named pipe รวมเป็นรายวินาที ส่งให้กราฟ และเก็บสรุปลง History เมื่อจบ</p>
+  <h3 id="k6-coverage">ตารางความครอบคลุมของ k6</h3>
+  <p>รายการมาจากเอกสารทางการของ k6 รุ่น 2 และจากการถาม k6 2.4.0 ในเครื่องนี้ว่ามีโมดูล ตัวแปร และ options อะไรบ้าง T11 มี script ตัวอย่างหนึ่งไฟล์ต่อหนึ่งแถว</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="k6-coverage"><table>
+    <thead><tr><th>#</th><th>ความสามารถของ k6</th><th>แผนในพิราบ</th><th>Script ของ k6</th><th>การทดสอบ</th></tr></thead>
+    <tbody>
+      <tr><td>C1</td><td>ขั้นของ script: init, <code>setup</code>, <code>default</code>, ฟังก์ชันที่ <code>exec</code> เรียก, <code>teardown</code>, <code>handleSummary</code>, <code>options</code></td><td>—</td><td>ได้ ไฟล์ที่ <code>handleSummary</code> เขียนมีชื่อในผล</td><td>T11, T15</td></tr>
+      <tr><td>C2</td><td>โมดูล: ES modules, <code>import</code> ไฟล์ข้างๆ, <code>require()</code>, <code>import.meta.resolve</code>, TypeScript, URL และ jslib เช่น <code>k6-utils</code>, <code>k6-summary</code>, <code>httpx</code>, <code>k6chaijs</code>, <code>totp</code>, <code>aws</code>, <code>module</code> <code>exports</code> <code>global</code></td><td>—</td><td>ได้ URL ถูกบอกในหน้าต่างเชื่อถือ</td><td>T11, T12</td></tr>
+      <tr><td>C3</td><td><code>k6/http</code>: <code>get</code> <code>post</code> <code>put</code> <code>patch</code> <code>del</code> <code>head</code> <code>options</code> <code>query</code> <code>request</code> <code>asyncRequest</code> <code>batch</code></td><td>method, URL, header, body ของ Request หนึ่งรายการ</td><td>ได้</td><td>T2, T11</td></tr>
+      <tr><td>C4</td><td><code>k6/http</code> Params: <code>auth</code> <code>cookies</code> <code>headers</code> <code>jar</code> <code>redirects</code> <code>tags</code> <code>timeout</code> <code>compression</code> <code>responseType</code> <code>responseCallback</code></td><td>ตามค่าของ Request</td><td>ได้</td><td>T2, T11</td></tr>
+      <tr><td>C5</td><td><code>k6/http</code> คำตอบและตัวช่วย: <code>Response</code> ทุกช่อง, <code>json()</code> <code>html()</code> <code>clickLink()</code> <code>submitForm()</code>, <code>cookieJar</code> <code>CookieJar</code> <code>file</code> <code>FileData</code> <code>url</code> <code>expectedStatuses</code> <code>setResponseCallback</code>, ค่าคงที่ OCSP กับ TLS  <code>OCSP_STATUS_*</code> <code>OCSP_REASON_*</code> <code>TLS_1_*</code></td><td>—</td><td>ได้</td><td>T11</td></tr>
+      <tr><td>C6</td><td><code>k6</code>: <code>check</code> <code>group</code> <code>fail</code> <code>sleep</code> <code>randomSeed</code></td><td>checks จาก <code>pm.test</code> และ sleep</td><td>ได้ groups กับ checks มีตารางของตัวเอง</td><td>T2, T11</td></tr>
+      <tr><td>C7</td><td><code>k6/metrics</code>: <code>Counter</code> <code>Gauge</code> <code>Rate</code> <code>Trend</code></td><td>—</td><td>ได้ แสดงเป็นกราฟตามชนิด</td><td>T11, T14</td></tr>
+      <tr><td>C8</td><td>Metrics ในตัว: <code>checks</code> <code>data_received</code> <code>data_sent</code> <code>dropped_iterations</code> <code>iteration_duration</code> <code>iterations</code> <code>vus</code> <code>vus_max</code>, <code>http_req_*</code> <code>http_reqs</code>, <code>group_duration</code>, <code>ws_*</code>, <code>grpc_*</code>, <code>browser_*</code></td><td>กลุ่มทั่วไปและ HTTP</td><td>ได้</td><td>T1, T11, T14</td></tr>
+      <tr><td>C9</td><td><code>k6/execution</code>: <code>instance</code> <code>scenario</code> <code>test.abort</code> <code>test.fail</code> <code>test.options</code> <code>vu</code> รวม tags กับ metadata และ global <code>__ENV</code> <code>__VU</code> <code>__ITER</code></td><td>—</td><td>ได้ การสั่งหยุดเป็นผลแบบของตัวเอง</td><td>T11, T15</td></tr>
+      <tr><td>C10</td><td>ไฟล์ข้อมูล: <code>open()</code>, <code>SharedArray</code>, <code>k6/experimental/csv</code>, <code>fs</code>, <code>streams</code>, <code>Parser</code> <code>parse</code> <code>SeekMode</code> <code>ReadableStream</code> <code>ReadableStreamDefaultReader</code> <code>WritableStream</code> <code>WritableStreamDefaultWriter</code> <code>CountQueuingStrategy</code></td><td>—</td><td>ได้</td><td>T11, T12, T17</td></tr>
+      <tr><td>C11</td><td><code>k6/crypto</code>, <code>crypto</code> ของ WebCrypto, <code>k6/encoding</code>, <code>k6/html</code>, <code>k6/timers</code>, <code>TextEncoder</code> <code>TextDecoder</code>, <code>console</code>, <code>createHash</code> <code>createHMAC</code> <code>hmac</code> <code>hexEncode</code> <code>randomBytes</code> <code>md4</code> <code>md5</code> <code>sha1</code> <code>sha256</code> <code>sha384</code> <code>sha512</code> <code>sha512_224</code> <code>sha512_256</code> <code>ripemd160</code> <code>b64encode</code> <code>b64decode</code> <code>parseHTML</code> <code>setTimeout</code> <code>clearTimeout</code> <code>setInterval</code> <code>clearInterval</code></td><td>—</td><td>ได้ ข้อความของ <code>console</code> อยู่ในแท็บ Log</td><td>T11, T13</td></tr>
+      <tr><td>C12</td><td><code>k6/websockets</code>, <code>k6/ws</code> และ <code>k6/experimental/websockets</code> ที่เลิกแนะนำแล้ว: <code>WebSocket</code> <code>Blob</code> <code>connect</code></td><td>—</td><td>ได้ พร้อมคำเตือนของ k6</td><td>T11</td></tr>
+      <tr><td>C13</td><td><code>k6/net/grpc</code>: <code>Client</code> <code>Stream</code>, reflection, health check, TLS และค่าคงที่ <code>Status*</code> กับ <code>HealthCheck*</code></td><td>—</td><td>ได้</td><td>T11, T16</td></tr>
+      <tr><td>C14</td><td><code>k6/browser</code> และ options ของ browser: <code>browser</code> <code>chromium</code> <code>devices</code> <code>networkProfiles</code></td><td>—</td><td>ได้ ต้องมี Chrome ในเครื่อง ไม่มีแล้วบอกก่อนรัน</td><td>T11, T15</td></tr>
+      <tr><td>C15</td><td><code>k6/secrets</code>: <code>get</code> <code>source</code></td><td>ค่าลับของ Environment</td><td>ได้ ค่ามาจากค่าลับบรรทัดเดียวของ Environment แหล่งเดียว</td><td>T11, T13</td></tr>
+      <tr><td>C16</td><td>Extensions <code>k6/x/*</code>: JavaScript และ output</td><td>—</td><td>ได้เมื่ออนุญาตให้ดาวน์โหลด หรือเมื่อเลือก k6 ที่ build เอง</td><td>T11, T12</td></tr>
+      <tr><td>C17</td><td>Executors: <code>shared-iterations</code> <code>per-vu-iterations</code> <code>constant-vus</code> <code>ramping-vus</code> <code>constant-arrival-rate</code> <code>ramping-arrival-rate</code> พร้อมทุกช่อง</td><td>ได้ทุกช่อง</td><td>ได้</td><td>T1, T2, T11, T17</td></tr>
+      <tr><td>C18</td><td>Scenarios: หลายรายการ, <code>startTime</code> <code>gracefulStop</code> <code>exec</code> <code>env</code> <code>tags</code> <code>options</code></td><td>หนึ่ง scenario และ <code>gracefulStop</code></td><td>ได้ กราฟแยกตาม scenario ได้</td><td>T11, T17</td></tr>
+      <tr><td>C19</td><td>Thresholds: <code>count</code> <code>rate</code> <code>value</code> <code>avg</code> <code>min</code> <code>max</code> <code>med</code> <code>p(N)</code>, กรองด้วย tag, <code>abortOnFail</code> <code>delayAbortEval</code></td><td>ได้ทุกรูปแบบ กับ metric ในตัว</td><td>ได้ รวม custom metrics</td><td>T2, T11, T17</td></tr>
+      <tr><td>C20</td><td>Options ของโหลดและเวลา: <code>vus</code> <code>duration</code> <code>iterations</code> <code>stages</code> <code>scenarios</code> <code>rps</code> <code>minIterationDuration</code> <code>setupTimeout</code> <code>teardownTimeout</code> <code>handleSummaryTimeout</code> <code>noSetup</code> <code>noTeardown</code> <code>executionSegment</code> <code>executionSegmentSequence</code></td><td>ผ่าน executor</td><td>ได้</td><td>T11</td></tr>
+      <tr><td>C21</td><td>Options ของเครือข่าย: <code>batch</code> <code>batchPerHost</code> <code>maxRedirects</code> <code>noConnectionReuse</code> <code>noVUConnectionReuse</code> <code>noCookiesReset</code> <code>discardResponseBodies</code> <code>userAgent</code> <code>dns</code> <code>hosts</code> <code>localIPs</code> <code>blacklistIPs</code> <code>blockHostnames</code> <code>insecureSkipTLSVerify</code> <code>tlsAuth</code> <code>tlsCipherSuites</code> <code>tlsVersion</code> <code>tlsAIAFetch</code> <code>throw</code> <code>httpDebug</code> <code>httpDebugRedact</code></td><td>ตามค่าของ Request</td><td>ได้ ข้อความของ <code>httpDebug</code> ผ่านตัวปิดค่าลับ</td><td>T11, T13</td></tr>
+      <tr><td>C22</td><td>Tags และสรุป: <code>tags</code> <code>systemTags</code> <code>thresholds</code> <code>summaryTrendStats</code> <code>summaryTimeUnit</code> <code>metricSamplesBufferSize</code> <code>--traces-output</code> และ feature flags <code>native-histograms</code> <code>merge-run-tags</code> <code>freeze-env</code> <code>async-metric-context</code> <code>native-tracing</code></td><td>—</td><td>ได้ feature flags พิมพ์ในช่อง arguments ถ้า <code>systemTags</code> ตัดชื่อ check ออก ชื่อจะเห็นเมื่อรันจบ</td><td>T11</td></tr>
+      <tr><td>C23</td><td>คำสั่ง <code>k6 run</code>: <code>--once</code> <code>--scenario</code> <code>--env</code> <code>--tag</code> <code>--no-setup</code> <code>--no-teardown</code> <code>--no-thresholds</code> <code>--compatibility-mode</code> <code>--type</code> <code>--verbose</code> <code>--new-machine-readable-summary</code> และ flag อื่นที่ไม่อยู่ในรายการที่ไม่รับ ลำดับความสำคัญของค่าเป็นของ k6 รวม flag ที่มีชื่อเดียวกับ option: <code>--vus</code> <code>--duration</code> <code>--iterations</code> <code>--stage</code> <code>--rps</code> <code>--batch</code> <code>--batch-per-host</code> <code>--max-redirects</code> <code>--min-iteration-duration</code> <code>--execution-segment</code> <code>--execution-segment-sequence</code> <code>--no-connection-reuse</code> <code>--no-vu-connection-reuse</code> <code>--discard-response-bodies</code> <code>--user-agent</code> <code>--dns</code> <code>--local-ips</code> <code>--blacklist-ip</code> <code>--block-hostnames</code> <code>--insecure-skip-tls-verify</code> <code>--throw</code> <code>--http-debug</code> <code>--http-debug-redact</code> <code>--system-tags</code> <code>--summary-trend-stats</code> <code>--summary-time-unit</code> <code>--features</code></td><td>—</td><td>ได้ ใน แผงการรัน หรือช่อง arguments</td><td>T11, T12</td></tr>
+      <tr><td>C24</td><td>Outputs <code>-o</code>: <code>json</code> <code>csv</code> <code>web-dashboard</code> <code>opentelemetry</code> และตัวอื่นในเครื่องหรือจาก extension</td><td>HTML ของพิราบ</td><td>ได้ นอกจากผลของพิราบเอง ตัวที่ k6 จะถอดมีคำเตือน</td><td>T8, T11</td></tr>
+    </tbody></table></div>
+  <h3 id="k6-left-out">ส่วนของ k6 ที่ไม่ทำ</h3>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="k6-left-out"><table>
+    <thead><tr><th>ส่วนของ k6</th><th>เหตุผล</th></tr></thead>
+    <tbody>
+      <tr><td><code>externally-controlled</code>, <code>k6 pause</code> <code>resume</code> <code>scale</code> <code>status</code>, <code>--paused</code></td><td>k6 รุ่น 2 ถอดออกแล้ว แผนในพิราบยังมี <code>externally-controlled</code></td></tr>
+      <tr><td><code>k6 cloud</code> ทุกคำสั่ง, option <code>cloud</code>, <code>--exit-on-running</code> <code>--show-logs</code></td><td>พิราบไม่มี cloud script ที่มี option นี้ยังรันในเครื่องได้ และสั่ง <code>k6 cloud run</code> เองใน terminal ได้</td></tr>
+      <tr><td>ยิงจากหลายเครื่อง และไฟล์ <code>.tar</code> จาก <code>k6 archive</code></td><td>พิราบทำงานในเครื่องเดียว และ script กับไฟล์ของมันอยู่ใน git แล้ว</td></tr>
+      <tr><td>แหล่งค่าลับอื่น: <code>--secret-source</code> แบบ url, mock, cloud หรือ extension</td><td>ค่าลับของพิราบมีแหล่งเดียวคือ <code>*.secret</code></td></tr>
+      <tr><td>ค่าตั้งและรหัสของ output ที่ k6 อ่านจากตัวแปร <code>K6_*</code> และ dependency manifest (<code>K6_DEPENDENCY_MANIFEST</code>)</td><td>ตัวแปร <code>K6_*</code> สั่งให้ k6 รันโปรแกรมหรือดาวน์โหลดได้ จึงไม่ส่งตาม Q490 output ที่ต้องใช้ค่าเหล่านี้สั่งเองใน terminal ได้</td></tr>
+      <tr><td>output <code>cloud</code> และ option <code>ext</code></td><td><code>cloud</code> ต้องมีบัญชี Grafana ส่วน <code>ext</code> เป็นของ cloud และ extension เดิม k6 อ่านเองได้ พิราบไม่แสดง</td></tr>
+      <tr><td><code>k6 new</code> <code>completion</code> <code>version</code> <code>features</code> <code>x</code></td><td>พิราบมีแม่แบบและบอกรุ่นของ k6 เอง ที่เหลือใช้ใน terminal</td></tr>
+      <tr><td>ไฟล์ config ของ k6, option <code>consoleOutput</code>, <code>--help</code> และชื่อภายใน <code>vubox</code> กับ <code>GoError</code></td><td>ไฟล์ config เลี่ยงรายการที่ไม่รับได้ตาม Q496, <code>consoleOutput</code> ไม่มีผลเมื่ออยู่ใน script และที่เหลือไม่ใช่ API ของผู้ใช้</td></tr>
+      <tr><td>โมดูลที่ k6 ถอดไปแล้ว เช่น <code>k6/experimental/redis</code> <code>tracing</code> <code>grpc</code> <code>browser</code> <code>timers</code> <code>webcrypto</code></td><td>k6 ไม่รันให้ พิราบแสดงข้อความของ k6 ที่บอกตัวแทน</td></tr>
+    </tbody></table></div>
+  <h3 id="k6-flags">flag ที่พิราบไม่รับ</h3>
+  <p>รายการนี้มาจาก Q496 และมีที่เดียว โค้ดและ T12 ใช้รายการเดียวกัน และใช้กับชื่อสั้นด้วย</p>
+  <ul>
+    <li>พิราบใช้เอง: <code>--secret-source</code> <code>--summary-export</code> <code>--summary-mode</code> <code>--log-format</code> <code>--log-output</code> <code>--include-system-env-vars</code> <code>--no-usage-report</code> <code>--quiet</code> (<code>-q</code>) <code>--no-color</code> <code>--log-ns-timestamps</code> <code>--config</code> (<code>-c</code>)</li>
+    <li>เปิดช่องให้ควบคุม k6 จากนอกพิราบ: <code>--address</code> (<code>-a</code>) <code>--profiling-enabled</code> <code>--linger</code> (<code>-l</code>)</li>
+    <li>เขียน log โดยไม่ผ่านตัวปิดค่าลับ: <code>--console-output</code></li>
+    <li>เริ่มแล้วไปต่อไม่ได้: <code>--paused</code> (<code>-p</code>) และ option <code>paused</code> ใน script</li>
+    <li>ส่งขึ้น cloud: <code>--out cloud</code> (<code>-o cloud</code>)</li>
+  </ul>
+  <p>แบบร่าง: <a href="../drafts/loadtest.html">Load test</a>, <a href="../drafts/loadtest-report.html">รายงาน HTML</a>, <a href="../drafts/history.html">History</a></p>
+</section>
+
+<section id="try">
+  <h2>ลองใช้</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+</section>
+
+<section id="verify">
+  <h2>หลักฐาน</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+</section>
+
+<section id="next">
+  <h2>ส่งมอบและขั้นต่อไป</h2>
+  <p class="empty-note">ยังว่าง · จะมีในขั้นส่งมอบ</p>
+</section>
+
+<section id="context">
+  <h2>บริบท</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="glossary">
+  <h2>คำศัพท์</h2>
+  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+</section>
+
+<section id="units">
+  <h2 id="units-title">งานย่อย</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="units-title">
+  <table>
+    <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>ตัวยิงโหลดและ executor 6 แบบ วัดเวลาด้วยนิยามเดียวกับ <code>http_req_duration</code> และนับรอบที่ยิงไม่ทันเป็น <code>dropped_iterations</code> · มีทุกช่องของ executor ตาม Q486 ตั้งแต่แรก และโปรแกรม <code>k6-compare</code> ของ T1</td><td>12</td><td><code>packages/loadgen</code>, <code>packages/pirap, packages/README.md, e2e</code></td><td><code>executors</code> ผ่านด้วยเวลาจำลอง และ <code>k6-compare</code> รันได้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>รูปแบบไฟล์ load test, thresholds แบบ k6 รวม <code>abortOnFail</code>, checks จาก <code>pm.test</code>, think time, สวิตช์ปิด pm script และ export script ของ k6 · thresholds ทุกรูปแบบตาม Q486 รวมการกรองด้วย tag, <code>delayAbortEval</code> และ metric ในตัวของ HTTP ทุกตัว</td><td>1, 12</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/loadgen</code>, <code>packages/codec</code>, <code>e2e/tests</code></td><td>บันทึกแล้วเปิดใหม่ได้ค่าเดิม <code>k6 inspect</code> อ่าน script ที่ export ได้ options เท่าที่ตั้ง และ <code>k6 run</code> ส่ง method, URL, header และ body ตรงกับ request ต้นทาง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>หน้า Load test พร้อมกราฟสด และ History tab ของมัน แบบร่างตอนนี้มีฟอร์มของ <code>ramping-vus</code> แบบเดียว ให้ร่างฟอร์มอีก 6 executor รวม <code>externally-controlled</code> ที่มีตัวเลื่อน VUs กับปุ่มพักและไปต่อ, ผลของ checks และร่างที่ยังไม่บันทึกตาม Q51 ให้ผู้ใช้ดูก่อนสร้าง · ฟอร์มมีทุกช่องของ executor และ thresholds ตาม Q486 และแถวของการยิงใน <code>./tasks/perf.sh</code></td><td>1, 2</td><td><code>packages/ui</code>, <code>packages/text</code>, <code>e2e/tests, e2e/examples/perf, tasks/perf-budgets.json</code></td><td><code>loadtest</code> ผ่าน ตรงกับร่าง <code>loadtest</code> และหน้าจอไม่ค้างระหว่างยิง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td><code>externally-controlled</code> ตาม Q65: ปรับ VUs, พัก และไปต่อระหว่างรัน ไม่เกิน maxVUs และ export เป็น <code>ramping-vus</code></td><td>1, 2, 3</td><td><code>packages/loadgen, packages/codec, packages/ui</code>, <code>e2e/tests</code></td><td><code>live_control</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>import script ของ k6 ตาม Q65 ใน sandbox พร้อมรายงานส่วนที่แปลงไม่ได้ รหัสที่พบย้ายไป <code>*.secret</code> และบอกในรายงานเหมือนการ import แบบอื่น ร่างหน้า import ให้ผู้ใช้ดูก่อนสร้าง · อ่าน executor และ thresholds ครบตาม Q486</td><td>2, 3, 12</td><td><code>packages/codec, packages/script, packages/ui</code>, <code>e2e/tests</code></td><td><code>k6_import</code> ผ่าน และ <code>plan_parity</code> ผ่าน: ตั้งทุกช่อง export แล้ว import กลับได้แผนเดิม</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>ให้ ⌘K หา load test เจอ แล้วออกรุ่น 0.6.0: เลขรุ่น, CHANGELOG และตัวติดตั้งของสามระบบ · กลับมาอัปเดตเว็บเอกสารตาม Q475: load-tests.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม ผลที่เทียบกับ k6 จริงในคำถามท้ายหน้า load-tests.md · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วยสคริปต์ถ่ายภาพหน้าจอใน tasks/</td><td>3, 4, 5, 7, 8, 9, 10, 11</td><td><code>packages/application, build/config.yml, CHANGELOG.md, tasks/, docs/guide/load-tests.md, docs/guide/import-export.md, docs/guide/nfts.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md</code></td><td><code>search</code> ผ่าน และ ./tasks/release-check.sh 0.6.0 ผ่าน, T10 ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>export ผลเป็น HTML ไฟล์เดียวตาม Q78 และ Q84 จากหน้า Load test และจากผลเก่าใน History และรวมกับ export script ของ k6 เป็นปุ่ม Export ปุ่มเดียวตาม Q85</td><td>2, 3</td><td><code>packages/application, packages/codec, packages/ui, e2e/tests</code></td><td><code>load_report</code> ผ่าน และตรงกับร่าง <code>loadtest</code> สถานะ export แล้ว กับร่าง <code>loadtest-report</code> ทั้ง 4 สถานะ และปุ่ม export ในร่าง <code>history</code></td><td><span class="badge">todo</span></td></tr>
+      <tr><td>8</td><td>ตัวรัน k6 ตาม Q478, Q490, Q491 และ Q493, Q494, Q496, Q497 และ Q500 ทำพร้อมข้อ 3 ได้: ลองค่าลับ การหยุด และผลสดบน Windows ตาม <a href="../plan.html#q951">Q951</a> เป็นอย่างแรก, หา k6 และตรวจรุ่น, ตัวอ่านข้อความของ script ที่หา import, <code>require()</code>, <code>open()</code>, <code>fs.open()</code>, <code>Client.load()</code> และ URL โดยไม่เรียก k6, ความเชื่อถือ, เริ่ม process ด้วย environment ที่พิราบสร้าง, ค่าลับผ่าน file descriptor หรือ named pipe บน Windows, อ่าน JSON จาก named pipe แล้วรวมเป็นรายวินาที, log, สรุปท้าย, ผลหกแบบ, หยุดและเก็บกวาดทั้งกลุ่ม process และโปรแกรม <code>k6-live</code> ของ T14 · หลังเชื่อถือแล้วใช้ <code>k6 deps</code> กับ <code>k6 inspect</code> ตรวจซ้ำได้</td><td>2, 12</td><td><code>packages/k6, packages/domain, packages/application, packages/store, packages/pirap, packages/README.md, e2e/tests, e2e</code></td><td><code>k6_trust</code>, <code>k6_secrets</code>, <code>k6_outcomes</code> และ <code>k6_coverage</code> ผ่าน และ <code>k6-live</code> รันได้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>9</td><td>หน้าจอของ load test แบบ script ตาม Q476, Q478, Q487, Q496 และ Q500: เลือกแบบตอนสร้าง, แม่แบบ, ช่องเขียนพร้อมเติมคำ, แผงการรัน, หน้าต่างเชื่อถือ, กราฟสดรวม checks, groups, scenarios และ custom metrics, log, ผลหกแบบ, กรณีไม่พบ k6 หรือรุ่นเก่า, History · ก่อนสร้างต้องเพิ่มตำแหน่ง k6 ในร่าง <code>settings</code> และผลสองแบบใหม่ในร่าง <code>loadtest-report</code> · แถวของ script ใน <code>./tasks/perf.sh</code></td><td>3, 7, 8</td><td><code>packages/ui, packages/text, packages/application, packages/codec, packages/k6</code>, <code>e2e/examples/perf, tasks/perf-budgets.json</code></td><td><code>k6_screen</code> และ <code>k6_names</code> ผ่าน และตรงกับร่าง <code>loadtest</code> กลุ่ม script</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>10</td><td>export Request, โฟลเดอร์, Collection และ Flow เป็น script ของ k6 ตาม Q484: บันทึกเป็นไฟล์หรือสร้างเป็น load test แบบ script พร้อมรายงานส่วนที่ไม่ถูกแปลง · เมนูอยู่ที่ tree ของหน้า Request และหน้า Flows · เขียนข้อความลงใน script แบบ escape ตาม Q494</td><td>2, 8, 9</td><td><code>packages/codec, packages/application, packages/ui, packages/text, e2e/tests</code></td><td><code>k6_from_work</code> ผ่าน และตรงกับร่าง <code>loadtest</code> สถานะ export จาก Collection</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>11</td><td>import แบบใช้ script นี้เลยตาม Q485: คัดลอก script กับไฟล์ที่ใช้เข้า workspace, บอกไฟล์ที่หาไม่พบ, เตือนรหัสที่เขียนตรงใน script และย้ายไป <code>*.secret</code> เมื่อผู้ใช้กด ส่วนการแปลงเป็นแผนอยู่ในข้อ 5 · ไฟล์นอกโฟลเดอร์ของ script ให้ผู้ใช้เลือกเองตาม Q494</td><td>5, 8, 9</td><td><code>packages/codec, packages/application, packages/store, packages/ui</code>, <code>e2e/tests</code></td><td><code>k6_adopt</code> ผ่าน และตรงกับร่าง <code>loadtest</code> สถานะสร้างใหม่</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>12</td><td>k6 รุ่น 2.3.0 และรุ่นล่าสุดใน CI และใน <code>./tasks/check.sh</code> พร้อม checksum ใช้เป็นเครื่องมือทดสอบเท่านั้น ไม่อยู่ในตัวติดตั้ง และ server ทดสอบที่มี HTTP, gRPC และ WebSocket</td><td>ไม่มี</td><td><code>.github/workflows, tasks, e2e</code></td><td>CI รัน <code>k6 version</code> ได้ทั้งสองรุ่น และ <code>tasks/package.sh</code> ไม่มี k6 ในไฟล์</td><td><span class="badge">todo</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="tests">
+  <h2 id="tests-title">การทดสอบ</h2>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/18</b></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
+  <table>
+    <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
+    <tbody>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>ผลใกล้เคียง k6 จริง</td><td>end-to-end</td><td><code>go run ./e2e/k6-compare</code> 3 รอบต่อ executor สลับกัน กับ server ที่ตอบ 5 ms, 200 ms และแบบที่ VUs ไม่พอ</td><td>ค่ากลางของ request ต่อวินาทีต่างไม่เกิน 10% ทั้ง 6 executor, p95 ต่างไม่เกิน 10% หรือ 2 ms, อัตรา error ต่างไม่เกิน 1 จุด และมี <code>dropped_iterations</code> เมื่อ k6 มี</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>executor, thresholds และ script ที่ export ถูกต้อง</td><td>integration</td><td><code>go test ./packages/loadgen/...</code> และ <code>go test ./e2e/... -run TestK6Export</code> ซึ่งเรียก <code>k6 inspect</code> และ <code>k6 run</code> กับ server ที่บันทึกคำขอ</td><td>ผ่านทุกข้อ รวมหยุดเองเมื่อเกินเกณฑ์ คำขอที่ k6 ส่งตรงกับที่พิราบส่งทั้ง method, URL, header และ body think time เว้นช่วงระหว่างรอบตามที่ตั้ง ปิด pm script แล้วไม่มี script รัน และ script จากไฟล์ import ที่ยังไม่เชื่อถือไม่รันระหว่างยิง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>กดหยุดแล้วหยุดจริง หน้าจอไม่ค้าง และแผนที่ยังไม่บันทึกไม่หาย</td><td>ui</td><td><code>go test ./e2e/... -run TestLoadtest</code> ยิง 200 VUs แล้วกดหยุด แล้วรันใหม่และสลับ branch ระหว่างยิง จากนั้นแก้แผนโดยไม่บันทึก สลับ branch ปิด tab และ kill แอป</td><td>ไม่มี request ใหม่หลัง 1 วินาที การรันที่สลับ branch ทำต่อจนจบและ History บอก branch ที่เริ่ม และหน้าจอตอบภายใน 100 ms ตลอด ร่างของแผนกลับมาครบ ปิด tab ถามก่อน กราฟเปลี่ยนอย่างน้อยทุก 1 วินาทีระหว่างยิง การรันใช้แผนที่ยังไม่บันทึกบนหน้าจอ และไฟล์จริงไม่เปลี่ยนจนกว่ากดบันทึก</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>ของเดิมไม่พัง หน้าจอตรงร่าง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, เปิดแอปเทียบร่าง <code>loadtest</code> และ <code>history</code> tab Load test, export script ที่มีค่าลับ, <code>hamcache:review</code> และ <code>comments.py --check</code></td><td>exit 0 script ที่ export ใช้ชื่อตัวแปรแทนค่าลับ เมนู Export ใช้ด้วยเมาส์และคีย์บอร์ดได้ และรายการผลเป็น HTML ใช้ไม่ได้พร้อมบอกเหตุผลก่อนรันจบ ไม่มีข้อค้างระดับกลางขึ้นไป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>script ของ k6 ที่ import มาได้แผนเดียวกัน และส่วนที่แปลงไม่ได้ไม่หายเงียบ</td><td>integration</td><td>go test ./e2e/... -run TestK6Import กับ script ตัวอย่างจากเอกสาร k6, หลาย scenario, หลาย request, custom metrics, open(), browser และ script ที่วนไม่จบหรือลองส่ง request ตอน import และ script ที่มี Bearer, API key และรหัสผ่านใน URL แล้ว export กลับและเทียบ options ด้วย k6 inspect</td><td>options ที่รองรับเท่าเดิม ทุกส่วนที่แปลงไม่ได้อยู่ในรายงาน รหัสอยู่ใน <code>*.secret</code> เท่านั้น มีในรายงาน และไม่อยู่ใน script ที่ export ไม่มี request ออกและไม่มีไฟล์ถูกอ่านระหว่าง import และ script ที่ไม่จบถูกหยุด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>ปรับจำนวน VUs ระหว่างยิงได้ผลจริง</td><td>integration</td><td>go test ./e2e/... -run TestLiveControl ปรับขึ้น ลง เกิน maxVUs พัก และไปต่อ แล้ว export การรันนั้น เทียบด้วย k6 inspect เพราะ k6 รุ่น 2 ไม่มี executor นี้ให้เทียบ</td><td>จำนวน VUs ตรงค่าที่ตั้งภายใน 1 วินาที ไม่เกิน maxVUs พักแล้วไม่มี request ใหม่ และ script ที่ export มี stages ตรงกับการปรับจริง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./tasks/release-check.sh 0.6.0 และ ./tasks/package.sh 0.6.0 บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x64 ครบสามระบบและรุ่นต่ำสุดตรงกับ Q940, แอปเปิดได้หลังผ่านคำเตือนที่หน้า Install บอกไว้, ไอคอนถูกต้อง, เลขรุ่นในแอปตรง และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>รายงาน HTML ตรงกับผลจริง เปิดได้โดยไม่มีอินเทอร์เน็ต และไม่มีค่าลับ</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestLoadReport</code> ยิงด้วยค่าลับใน header, body, query และชื่อ check ของ <code>pm.test</code> กับชื่อแผนและ URL ที่มี <code>&lt;script&gt;</code> แล้ว export ผลที่ผ่าน ผลที่รันเสร็จแต่ไม่ผ่าน ผลที่หยุดตามเกณฑ์ ผลที่ผู้ใช้หยุด และผลเก่าจาก History ทั้งสองภาษา เปิดไฟล์ในเบราว์เซอร์ที่ตัด network แล้วพิมพ์เป็น PDF และบันทึกลงโฟลเดอร์ที่เขียนไม่ได้</td><td>คำตัดสินตรงทั้งสี่แบบ บันทึกไม่ได้แล้วบอกสาเหตุ ทุกตัวเลขตรงกับผลที่เก็บไว้ ไม่มี request ออก ไม่มี script ในไฟล์และข้อความที่มี <code>&lt;script&gt;</code> แสดงเป็นตัวหนังสือ ค้นไม่พบค่าลับแบบตรง, base64 และ URL-encoded, header, body, ชื่อเครื่อง หรือชื่อผู้ใช้ และ PDF ไม่ตัดกราฟหรือตารางกลางหน้า</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./tasks/perf.sh</code> ค่าของช่วงก่อนทั้งหมด และเพิ่ม: ยิง 200 VUs กับ server ในเครื่องเป็นเวลา 30 วินาทีขณะเปิดกราฟสด</td><td>exit 0: หน้าจอระหว่างยิง p95 ไม่เกิน 16.7 ms, หน่วยความจำคงที่ในครึ่งหลังของการยิง (โตไม่เกิน 10%) และค่าของช่วงก่อนยังผ่าน ส่วนความเร็วเทียบ k6 อยู่ใน T1</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T10" data-status="todo"><td>T10</td><td>เว็บเอกสารตรงกับแอปที่สร้างจริง ไม่ใช่กับแผน</td><td>look</td><td>! grep -rlE '^planned: 5$|&lt;Planned :phase="5"' docs/guide, ! grep -rn "0\.6\.0" docs/guide/import-export.md และ ./tasks/check.sh docs แล้วให้ผู้ตรวจอิสระที่ไม่ได้เขียนเทียบทุกหน้าในงานย่อย 6 กับโค้ดและแอป 0.6.0 ที่ build แล้ว</td><td>สามคำสั่งออกด้วย 0, ผู้ตรวจไม่พบข้อความ ตัวเลข ชื่อปุ่ม หรือคีย์ลัดที่ไม่ตรง, ทุกความสามารถใหม่ใน CHANGELOG ของ 0.6.0 มีที่อธิบายในเว็บ และไม่มีภาพร่างของช่วงนี้เหลือ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>script ใช้ความสามารถของ k6 ได้ครบตามตารางความครอบคลุม</td><td>integration</td><td><code>go test ./e2e/... -run TestK6Coverage</code> อ่านรายการทุกชื่อในตาราง C1 ถึง C24 พร้อมรุ่นต่ำสุดของแต่ละชื่อ รัน script ตัวอย่างผ่านพิราบกับ server ในเครื่องที่มี HTTP, gRPC และ WebSocket และกับ Chrome ด้วย k6 2.3.0 และรุ่นล่าสุด แล้วรัน script เดียวกันด้วย <code>k6 run</code> ตรงๆ · เทียบรายการกับ <code>k6 run --help</code>, <code>exec.test.options</code> และชื่อที่ทุกโมดูลกับ global ส่งออก โดยไม่นับของมาตรฐานใน JavaScript · รัน script ที่ใช้ค่าลับพร้อม extension ที่อนุญาตให้ดาวน์โหลด</td><td>ทุกชื่อมี script ที่ใช้และมีผลที่ตรวจได้ ไม่ใช่แค่รันจบ, metric, check, group และ scenario อยู่ในผลของพิราบครบ, ไฟล์จาก <code>handleSummary</code> เหมือนกับการรันตรงๆ และการทดสอบตกเมื่อ k6 มีชื่อที่ไม่อยู่ทั้งในตารางและในรายการที่ไม่ทำ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>script ที่ยังไม่เชื่อถือไม่ถูกรัน และค่าใน workspace สั่งรันอย่างอื่นไม่ได้</td><td>integration</td><td><code>go test ./e2e/... -run TestK6Trust</code> เปิด script ที่เขียนไฟล์พยานตั้งแต่ช่วง init และ import จาก server พยานในเครื่อง แล้วเปิดดู แก้ และกดรัน · หลังเชื่อถือ แก้จากนอกพิราบทีละอย่าง: script, ค่าตั้ง, โค้ดที่ URL และไฟล์ที่ script โหลดด้วย import, <code>require()</code>, <code>open()</code>, <code>fs.open()</code> ของ <code>k6/experimental/fs</code>, <code>Client.load()</code> ของ gRPC และชื่อที่คำนวณแล้วรันผ่าน <code>constructor</code> · pull นำ <code>helper.js</code> ที่ยังไม่มีใครใช้เข้ามา แล้วผู้ใช้พิมพ์ import ไฟล์นั้นในพิราบ · ผู้ใช้แก้ script ที่เชื่อถือแล้ว และรันซ้ำหลัง <code>handleSummary</code> เขียนไฟล์ · workspace ที่เป็นโฟลเดอร์ย่อยของ repository และ pull จริงที่เปลี่ยนไฟล์นอก workspace กับไฟล์ใน submodule, ใน repository ที่ซ้อนในโฟลเดอร์ที่ถูก ignore และใน repository ชั้นนอก ซึ่ง script โหลดด้วยชื่อที่คำนวณ · workspace ที่ไม่มี git และที่ใช้ reftable · clone workspace ที่แนบบันทึกความเชื่อถือปลอมใน <code>pirap/.state/</code> · symlink ที่เปลี่ยนปลายทาง · AI แก้ร่างที่ยังไม่บันทึก · import script อื่นที่นำไฟล์ชื่อที่ script เดิมโหลดเข้ามา · ตั้งตัวแปรใน Environment ทุกชื่อที่ห้ามตาม Q490 และพิมพ์ชื่อเดียวกันในช่อง arguments ด้วย <code>-e NAME=</code>, <code>-eNAME=</code>, <code>--env NAME=</code>, <code>--env=NAME=</code> และ <code>-veNAME=</code> แล้ววางไฟล์ config ของ k6 ที่มี output, linger และ paused ไว้ในเครื่องกับใน workspace · พิมพ์ทุก flag ที่ไม่รับทั้งชื่อยาว ชื่อสั้น และแบบติดกันเช่น <code>-vl</code> · พิมพ์ argument ที่มี <code>; touch x</code> กับ <code>$(touch x)</code> · พิมพ์หนึ่งตัวอักษรใน script ที่ไม่เคยเชื่อถือ</td><td>ก่อนกดเชื่อถือไม่มีไฟล์พยานและไม่มีการต่อเครือข่าย ทุกการแก้จากนอกพิราบถามใหม่ก่อนรันพร้อมชื่อไฟล์ รวม <code>helper.js</code> ที่มากับ pull, script ที่ import จาก URL workspace ที่ไม่มี git และที่อ่านรายการไฟล์ไม่ได้ ถามทุกครั้ง, บันทึกปลอมไม่มีผล, AI แก้ร่างและไฟล์ที่มากับ import ถามใหม่, ใน workspace ที่มี git ผู้ใช้แก้เองและไฟล์ที่ git ไม่ได้ติดตามซึ่ง <code>handleSummary</code> เขียนไม่ทำให้ถามใหม่ แต่ไฟล์ที่ git ติดตามทำให้ถามใหม่ ไม่มีโปรแกรมอื่นถูกรันจากตัวแปร ไม่มีการดาวน์โหลด extension เมื่อไม่ได้อนุญาต flag ที่ไม่รับถูกปฏิเสธพร้อมเหตุผล และไม่มีคำสั่งใดผ่าน shell</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T13" data-status="todo"><td>T13</td><td>ค่าลับไม่รั่วจากการรัน k6</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestK6Secrets</code> รัน script ที่ใส่ค่าลับใน header, URL, tag, ชื่อ check, console.log และข้อความ error รวมค่าลับหลายบรรทัด และ <code>-o json</code> กับ <code>-o csv</code> ที่ชี้เข้า workspace ระหว่างรันอ่านคำสั่งกับ environment ของ process และไฟล์ชั่วคราว จบแล้วค้น History, รายงาน, log, script ที่ export และ <code>git status</code></td><td>ค้นไม่พบค่าลับทั้งแบบตรง แบบทีละบรรทัด, base64 และ URL-encoded ในทุกที่ที่พิราบเขียนหรือแสดง, output เพิ่มใน workspace ที่ git ไม่ได้ ignore ถูกปฏิเสธ, ค่าลับหลายบรรทัดถูกบอกชื่อก่อนรันโดยไม่มีค่า และ server ได้ค่าที่ถูกต้อง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T14" data-status="todo"><td>T14</td><td>ตัวเลขในพิราบตรงกับที่ k6 สรุป และกราฟสดไม่ทำให้ผลเพี้ยน</td><td>end-to-end</td><td><code>go run ./e2e/k6-live</code> รัน script เดียวกัน 3 รอบสลับกัน ระหว่าง k6 ตรงๆ, พิราบที่เปิดกราฟสด และพิราบที่ปิดกราฟสด ทั้งแบบ <code>constant-arrival-rate</code> 2,000 รอบต่อวินาที และแบบเร็วที่สุดที่ 50 VUs</td><td>จำนวน request, error และ checks รวมทุกวินาทีเท่ากับสรุปของ k6 พอดี, p95 รวมต่างไม่เกิน 1%, ที่ 2,000 รอบต่อวินาทีต่างจาก k6 ตรงๆ ไม่เกิน 1%, แบบเร็วที่สุดน้อยลงไม่เกิน 20% เมื่อเปิดกราฟสดและไม่เกิน 3% เมื่อปิด และหน้าจอบอกตัวเลขที่วัดได้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T15" data-status="todo"><td>T15</td><td>หยุดได้จริง ผลทั้งหกแบบถูกต้อง และไม่มี process ค้าง</td><td>integration</td><td><code>go test ./e2e/... -run TestK6Outcomes</code> ทำให้เกิดผลทั้งหกแบบ, script ที่พิมพ์ stopping test prematurely เอง, หยุดครั้งเดียวกับ teardown ที่นานกว่า <code>gracefulStop</code>, หยุดสองครั้งกับ script ที่ teardown ไม่จบ, <code>paused: true</code> ใน script, <code>kill -9</code> ที่ k6, ปิดพิราบและ <code>kill -9</code> พิราบระหว่างรัน script แบบ browser</td><td>คำตัดสินตรงทุกแบบพร้อมบรรทัดที่ผิด ผู้ใช้กดหยุดแล้วเป็นผู้ใช้หยุดเสมอแม้ถูกบังคับปิด หยุดครั้งเดียวแล้ว teardown ทำจนจบ หยุดครั้งที่สองจบใน 2 วินาที script ที่ paused ไม่เริ่มและบอกเหตุผล และหลังจบหรือเปิดพิราบใหม่ไม่มี process ของ k6 กับ Chrome หรือไฟล์ชั่วคราวเหลือ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T16" data-status="todo"><td>T16</td><td>script ที่สร้างจาก Collection และ Flow ยิงตรงกับพิราบ และไม่มีโค้ดแฝง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestK6FromWork</code> export Collection ที่มีโฟลเดอร์ ไฟล์แนบ GraphQL, gRPC และ WebSocket กับ Flow ที่มีเงื่อนไข วนซ้ำ และค่าส่งต่อ รันด้วย k6 กับ server ที่บันทึกคำขอ แล้วเทียบกับที่พิราบส่ง รวมงานที่มี pm script, Kafka, SSE และ Auth ที่ k6 ไม่มี และชื่อ URL กับ body ที่มี <code>*/</code>, ขึ้นบรรทัดใหม่, backtick, เครื่องหมายคำพูด และ <code>${}</code></td><td>ลำดับ, method, URL, header และ body ตรงกัน ทุกส่วนที่ไม่ถูกแปลงอยู่ในรายงานและมีคำอธิบายใน script ไม่มีข้อความใดกลายเป็นโค้ด script ไม่มีค่าลับ เริ่มแบบยังไม่เชื่อถือ และรันนอกพิราบได้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T17" data-status="todo"><td>T17</td><td>import แล้วใช้ script เดิมได้โดยไม่ดึงไฟล์ส่วนตัวเข้ามา และแผนในพิราบมีค่าตั้งเท่ากับ k6</td><td>integration</td><td><code>go test ./e2e/... -run TestPlanParity</code> และ <code>go test ./e2e/... -run TestK6Adopt</code> กับ script ที่ import ไฟล์ข้างๆ, <code>open()</code> ไฟล์ข้อมูล, มีไฟล์ที่หายไป, มีรหัสเขียนตรง และ <code>open()</code> เส้นทางเต็ม, <code>../</code> และ symlink ที่ชี้ออกนอกโฟลเดอร์</td><td>script ที่คัดลอกเข้ามาเหมือนเดิมทุก byte และรันได้ ไฟล์นอกโฟลเดอร์ไม่ถูกคัดลอกจนกว่าผู้ใช้เลือกและไม่มีการเขียนนอก workspace ไฟล์ที่หาไม่พบมีชื่อในรายงาน รหัสถูกเตือนพร้อมบรรทัดและย้ายเมื่อกดเท่านั้น และทุกช่องของ executor กับ thresholds ไปกลับได้ค่าเท่าเดิมตาม <code>k6 inspect</code></td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T18" data-status="todo"><td>T18</td><td>หน้าจอ script ตรงร่าง เร็วพอ และยังใช้แผนในพิราบได้เมื่อไม่มี k6</td><td>ui</td><td><code>bun run --filter @pirap/ui test k6_screen</code>, <code>go test ./packages/k6/... -run TestK6Names</code> ซึ่งเทียบรายชื่อที่เติมคำกับชื่อที่ k6 รุ่นล่าสุดส่งออก, <code>./tasks/perf.sh</code> ที่เพิ่ม script 200 VUs นาน 30 วินาทีพร้อมกราฟสด และเปิดแอปเทียบร่าง <code>loadtest</code> กลุ่ม script ทั้งสองธีมด้วยเมาส์และคีย์บอร์ด</td><td>ทุกคำสั่ง exit 0, ไม่มีชื่อของ k6 ที่ขาดหรือเกิน, หน้าจอระหว่างรัน p95 ไม่เกิน 16.7 ms และหน่วยความจำครึ่งหลังโตไม่เกิน 10%, ไม่มี k6 แล้วหน้า script บอกวิธีติดตั้งส่วนแผนในพิราบรันได้ และตรงกับร่างทุกสถานะ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module">
+const plain = text => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+const isThai = document.documentElement.lang.startsWith('th')
+const addCopyButton = text => {
+  const words = isThai
+    ? { copy: 'คัดลอก prompt', copied: 'คัดลอกแล้ว', failed: 'คัดลอกไม่ได้ เลือกข้อความให้แล้ว กดคัดลอกเอง' }
+    : { copy: 'Copy the prompt', copied: 'Copied', failed: 'Copying failed. The text is selected, so copy it yourself.' }
+  const row = document.createElement('p')
+  row.className = 'copy'
+  row.innerHTML = '<button type="button"></button><span role="status"></span>'
+  const [button, report] = row.children
+  button.textContent = words.copy
+  let timer = 0
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    report.textContent = ''
+    let isCopied = true
+    try {
+      await navigator.clipboard.writeText(text.textContent)
+    } catch {
+      getSelection().selectAllChildren(text)
+      isCopied = document.execCommand('copy')
+    }
+    report.textContent = isCopied ? words.copied : words.failed
+    if (isCopied) timer = setTimeout(() => (report.textContent = ''), 4000)
+  })
+  text.parentElement.before(row)
+}
+const work = document.querySelector('header[data-status]')
+const home = work?.querySelector('.back[href="../index.html"]') ?? null
+if (location.protocol === 'file:' && home !== null) {
+  const note = document.createElement('p')
+  note.className = 'back'
+  note.textContent = isThai
+    ? 'เปิดหน้าโปรเจ็คได้จาก history view: พิมพ์ /hamcache history ใน session ของโปรเจ็คนี้'
+    : "Open the project page from the history view: type /hamcache history in this project's session"
+  home.replaceWith(note)
+}
+const next = document.querySelector('#frame > details.talk[data-next]')
+if (work !== null && next !== null && work.dataset.status !== 'done' && work.dataset.handoff) {
+  const words = isThai
+    ? { title: 'ทำงานต่อ', lead: 'เปิด session ใหม่ในโปรเจ็คนี้ แล้ววาง prompt นี้' }
+    : { title: 'Resume', lead: 'Open a new session in this project and paste this prompt.' }
+  const section = document.createElement('section')
+  section.id = 'resume'
+  section.innerHTML = '<h2></h2><p class="lead"></p>'
+  section.querySelector('h2').textContent = words.title
+  section.querySelector('.lead').textContent = words.lead
+  section.append(next.querySelector('.prompt'))
+  next.remove()
+  document.querySelector('main').prepend(section)
+  const link = document.createElement('a')
+  link.href = '#resume'
+  link.textContent = words.title
+  const menu = work.querySelector('nav')
+  const list = menu.querySelector('.open') ?? menu
+  list.prepend(link)
+}
+for (const text of document.querySelectorAll('pre.prompt > code')) addCopyButton(text)
+const gates = [...document.querySelectorAll('tr[data-gate]')]
+const passed = gates.filter(row => row.dataset.status === 'pass').length
+for (const count of document.querySelectorAll('[data-gate-count]')) count.textContent = `${passed}/${gates.length}`
+for (const strip of document.querySelectorAll('[data-gate-pips]')) {
+  strip.replaceChildren(...gates.map(row => {
+    const pip = document.createElement('i')
+    pip.dataset.status = row.dataset.status
+    pip.title = `${row.dataset.gate} ${row.dataset.status}`
+    return pip
+  }))
+}
+for (const row of gates) {
+  const badge = document.createElement('b')
+  badge.textContent = row.dataset.status
+  row.querySelector('.gate-status')?.replaceChildren(badge)
+}
+const heads = [...document.querySelectorAll('#tests thead th')].map(head => head.textContent)
+for (const table of document.querySelectorAll('#tests table:has(tr[data-gate])')) table.classList.add('gates')
+for (const row of gates) {
+  const cells = [...row.cells]
+  if (cells.length !== 7) continue
+  for (const index of [2, 3, 4]) if (heads[index]) cells[index].dataset.label = heads[index]
+  const evidence = cells[6]
+  if (evidence.textContent.trim() === '') continue
+  const proof = document.createElement('details')
+  proof.className = 'proof'
+  proof.innerHTML = '<summary></summary><div></div>'
+  proof.firstChild.textContent = heads[6] ?? (isThai ? 'หลักฐาน' : 'Evidence')
+  proof.lastChild.append(...evidence.childNodes)
+  evidence.append(proof)
+}
+const rounds = [...document.querySelectorAll('#decisions > div.round:has(> h3):has(> .q)')]
+for (const round of rounds) {
+  const box = document.createElement('details')
+  box.className = 'round'
+  box.open = rounds.length === 1
+  const summary = document.createElement('summary')
+  const tally = document.createElement('span')
+  const many = round.querySelectorAll('.q').length
+  tally.textContent = isThai ? `${many} เรื่อง` : `${many} ${many === 1 ? 'decision' : 'decisions'}`
+  summary.append(round.querySelector('h3'), tally)
+  box.append(summary, ...round.childNodes)
+  round.replaceWith(box)
+}
+const alone = screen => {
+  const page = document.documentElement.dataset.page ?? ''
+  const source = screen.getAttribute('src') ?? ''
+  const path = page.startsWith('.hamcache/') ? plain(new URL(source, `file:///${page}`).pathname.slice(1)) : source
+  const note = document.createElement('p')
+  note.className = 'fallback alone'
+  const file = document.createElement('code')
+  file.textContent = path
+  note.append(
+    isThai
+      ? 'หน้านี้ถูกเปิดตรงๆ ในแผงของแอป จึงแสดงแบบร่างในกรอบนี้ไม่ได้ เปิดผ่านหน้าโปรเจ็ค หรือเปิดไฟล์ '
+      : 'This page was opened on its own in the app pane, so the draft cannot show in this frame. Open it from the project page, or open the file ',
+    file,
+  )
+  const frame = screen.closest('.screen') ?? screen
+  frame.replaceWith(note)
+}
+for (const figure of document.querySelectorAll('figure.draft')) {
+  const words = isThai ? ['ดูเต็มจอ', 'ปิด'] : ['Full view', 'Close']
+  const screen = figure.querySelector('iframe')
+  if (screen === null) continue
+  if (!['http:', 'https:', 'file:', 'about:'].includes(location.protocol) && !screen.hasAttribute('srcdoc')) {
+    alone(screen)
+    continue
+  }
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = words[0]
+  screen.inert = true
+  const toggle = isFull => {
+    figure.classList.toggle('full', isFull)
+    screen.inert = !isFull
+    document.documentElement.style.overflow = isFull ? 'hidden' : ''
+    button.textContent = words[isFull ? 1 : 0]
+    for (const other of [document.querySelector('header'), ...figure.parentElement.children]) if (other !== null && other !== figure) other.inert = isFull
+    if (!isFull) figure.scrollIntoView({ block: 'nearest' })
+  }
+  button.addEventListener('click', () => toggle(!figure.classList.contains('full')))
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && figure.classList.contains('full')) toggle(false)
+  })
+  figure.querySelector('figcaption').append(button)
+}
+for (const link of document.querySelectorAll('main a[href*="diagrams/"], main a[href*="drafts/"]')) link.target = '_blank'
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
+const sections = [...document.querySelectorAll('main > section')]
+const open = document.querySelectorAll('[data-ask="open"]').length
+const decided = document.querySelector('nav a[href="#decisions"]')
+let count = decided?.querySelector('.count') ?? null
+if (open > 0 && decided && count === null) {
+  count = document.createElement('span')
+  count.className = 'count'
+  decided.append(' ', count)
+}
+if (count !== null) {
+  if (open > 0) count.textContent = open
+  else count.remove()
+}
+if (open > 0) {
+  const badge = work?.querySelector('.meta .badge')
+  if (work?.dataset.status === 'done' && badge) {
+    badge.className = 'badge waiting'
+    badge.textContent = isThai ? `รอคุณตัดสิน ${open}` : `Waiting for you ${open}`
+  }
+}
+const drawn = new Map()
+for (const node of document.querySelectorAll('pre.mermaid')) {
+  drawn.set(node, node.textContent)
+  const reason = document.createElement('p')
+  reason.className = 'fallback'
+  const label = document.createElement('b')
+  label.textContent = isThai ? 'ใช้ Mermaid แทน archify เพราะ ' : 'Mermaid instead of archify because '
+  const missing = isThai ? 'ไม่ได้บันทึกปัญหาของ archify ไว้' : 'the archify problem was not recorded'
+  reason.append(label, node.dataset.archifyError?.trim() || missing)
+  node.after(reason)
+}
+const draw = async section => {
+  const nodes = section.querySelectorAll('pre.mermaid:not([data-processed])')
+  if (nodes.length === 0) return
+  const library = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').catch(() => null)
+  if (library === null) {
+    for (const node of nodes) {
+      if (node.nextElementSibling?.matches('.offline')) continue
+      const note = document.createElement('p')
+      note.className = 'fallback offline'
+      note.textContent = isThai ? 'วาดภาพไม่ได้เพราะโหลดตัววาด mermaid จากอินเทอร์เน็ตไม่ได้ ภาพจะขึ้นเมื่อเปิดหน้านี้ตอนต่ออินเทอร์เน็ต' : 'Not drawn: the mermaid library could not load from the internet. The drawing appears when this page is opened online.'
+      node.after(note)
+    }
+    return
+  }
+  const mermaid = library.default
+  mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' })
+  await mermaid.run({ nodes })
+}
+const docs = [...document.querySelectorAll('header nav a.doc')]
+const parts = docs.filter(link => link.querySelector('.no') !== null)
+const here = docs.findIndex(link => link.getAttribute('aria-current') === 'page')
+if (here >= 0) {
+  const at = parts.indexOf(docs[here])
+  const line = document.createElement('p')
+  line.className = 'where'
+  const said = document.createElement('span')
+  if (at < 0) said.textContent = isThai ? `แผนหลัก · แบ่งเป็น ${parts.length} phase` : `Main plan · ${parts.length} phases`
+  else {
+    const up = docs[0].cloneNode(true)
+    up.className = ''
+    line.append(up)
+    said.textContent = isThai ? `Phase ${at + 1} จาก ${parts.length}` : `Phase ${at + 1} of ${parts.length}`
+  }
+  line.append(said)
+  document.querySelector('main').prepend(line)
+}
+const pager = document.createElement('nav')
+pager.className = 'pager'
+pager.setAttribute('aria-label', isThai ? 'หัวข้อก่อนหน้าและถัดไป' : 'Previous and next section')
+document.querySelector('main').append(pager)
+const turn = section => {
+  const at = sections.indexOf(section)
+  const [back, ahead] = isThai ? ['ก่อนหน้า', 'ถัดไป'] : ['Previous', 'Next']
+  const following = here >= 0 && section.id === 'next' ? docs[here + 1] : undefined
+  const to = other => other && [`#${other.id}`, other.querySelector('h2').textContent]
+  const beyond = following && [following.getAttribute('href'), following.querySelector('.no + span').firstChild.textContent]
+  pager.replaceChildren(
+    ...[[to(sections[at - 1]), back], [beyond ?? to(sections[at + 1]), beyond ? (isThai ? 'Phase ถัดไป' : 'Next phase') : ahead]].flatMap(([other, word], side) => {
+      if (other === undefined) return []
+      const link = document.createElement('a')
+      const label = document.createElement('span')
+      link.href = other[0]
+      label.textContent = word
+      link.append(label, other[1])
+      link.classList.toggle('ahead', side === 1)
+      return [link]
+    }),
+  )
+}
+const show = section => {
+  for (const other of sections) {
+    if (other === section) other.removeAttribute('hidden')
+    else other.setAttribute('hidden', 'until-found')
+  }
+  for (const link of links) {
+    if (link.hash === `#${section.id}`) {
+      link.setAttribute('aria-current', 'true')
+      const fold = link.closest('details')
+      if (fold !== null) fold.open = true
+      link.parentElement.scrollTo({ left: link.offsetLeft - 60 })
+    } else link.removeAttribute('aria-current')
+  }
+  turn(section)
+  void draw(section)
+}
+const follow = () => {
+  const target = document.getElementById(plain(location.hash.slice(1)))
+  const section = target?.closest('main > section') ?? sections.find(other => other.id !== 'resume')
+  show(section)
+  for (let box = target?.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  if (target === null) {
+    const main = document.querySelector('main')
+    main.setAttribute('tabindex', '-1')
+    main.focus({ preventScroll: true })
+    return
+  }
+  const heading = target === section ? section.querySelector('h2') : target
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+  target.scrollIntoView()
+}
+for (const section of sections) section.addEventListener('beforematch', () => show(section))
+addEventListener('hashchange', follow)
+addEventListener('beforeprint', () => {
+  for (const box of document.querySelectorAll('main details:not(.talk)')) box.open = true
+})
+document.addEventListener('themechange', () => {
+  for (const [node, source] of drawn) {
+    node.textContent = source
+    node.removeAttribute('data-processed')
+  }
+  for (const section of sections) if (!section.hasAttribute('hidden')) void draw(section)
+})
+follow()
+</script>
+</body>
+</html>

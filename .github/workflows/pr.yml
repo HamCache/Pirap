@@ -1,0 +1,25 @@
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  branch:
+    name: branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: The branch is named <type>/<name> and rebased onto main
+        env:
+          BRANCH: ${{ github.head_ref }}
+        shell: bash
+        run: |
+          git show origin/main:tasks/branch-check.sh | bash -s -- "$BRANCH" origin/main

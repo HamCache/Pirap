@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+dist/
+docs/.vitepress/cache/
+/bin/
+
+# Files of this computer
+.DS_Store
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.claude/worktrees/
+.hamcache/local/
+
+# Pirap workspaces opened inside this repository
+*.secret
+*.local
+/pirap/history/
+/pirap/drafts/
+/pirap/.state/
+
+# Working notes with paths of one computer
+.hamcache/history/*/handoffs/
+.hamcache/history/*/diagrams/**/*.json
+!.hamcache/history/*/diagrams/**/candidate.json

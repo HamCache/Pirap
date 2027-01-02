@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-oJpjmQho9pd9MULv5XgXj1wIOZnvJ5J479fF9U4VwC8='; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Orders</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--sunk:#f3f6f8;--ink:#1b2430;--muted:#4a586a;--line:#d3dae2;--accent:#0b5fd0;--violet:#6a3fa0;--green:#19703a;--amber:#855000;--red:#b3261e;--mark:#f0e9fa;
+--ui:-apple-system,"SF Pro Text","Segoe UI","Sukhumvit Set","Noto Sans Thai",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Sukhumvit Set",monospace}
+@media screen and (prefers-color-scheme:dark){:root{--bg:#080c13;--sunk:#111826;--ink:#eaf1fb;--muted:#9fb0c7;--line:#263447;--accent:#74b8ff;--violet:#c3a7f2;--green:#74d694;--amber:#f0b660;--red:#ff9189;--mark:#221a36}}
+*{box-sizing:border-box}
+html{scroll-behavior:auto;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--ui);overflow-wrap:break-word}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-60px;background:var(--bg);padding:8px 12px;border:2px solid var(--accent);border-radius:8px;z-index:3}
+.skip:focus{top:8px}
+.page{display:grid;grid-template-columns:280px minmax(0,1fr);align-items:start}
+nav.toc{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);background:var(--sunk);padding:20px 14px;font-size:14px}
+nav.toc ul{list-style:none;margin:0;padding:0}
+nav.toc details ul{padding-left:10px}
+nav.toc summary{cursor:pointer;font-weight:600;padding:8px 6px}
+nav.toc a{display:flex;gap:8px;align-items:baseline;padding:8px 6px;min-height:40px;border-radius:7px;color:var(--ink);text-decoration:none}
+nav.toc a:hover{background:var(--bg);text-decoration:underline}
+nav.toc .ty{min-width:44px}
+.hint{color:var(--muted);font-size:13px;margin:0 0 10px}
+fieldset{border:0;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:4px 12px}
+legend{font-weight:600;font-size:13px;padding:0;margin-bottom:4px}
+fieldset label{display:inline-flex;gap:5px;align-items:center;min-height:32px;font-size:13px;cursor:pointer}
+input{accent-color:var(--accent);margin:0}
+main{padding:28px 40px 60px;max-width:920px;min-width:0}
+h1{font-size:28px;margin:0 0 4px;line-height:1.25;text-wrap:balance}
+h2{font-size:21px;margin:44px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:18px;margin:0}
+h4{font-size:13px;margin:20px 0 6px}
+.mu,.meta{color:var(--muted)}
+.meta{font-size:13px;margin:0}
+.req{margin:34px 0 0;padding-top:6px;scroll-margin-top:12px}
+.req>header{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.req:target>header{background:var(--mark);box-shadow:0 0 0 6px var(--mark);border-radius:4px}
+.perm{padding:2px 8px;text-decoration:none;color:var(--muted)}
+.ty{font:600 12px/1.5 var(--mono);color:var(--accent)}
+.ty.GET{color:var(--green)}.ty.POST{color:var(--amber)}.ty.GQL,.ty.gRPC,.ty.WS,.ty.SSE,.ty.Kafka{color:var(--muted)}
+code,pre{font-family:var(--mono);font-size:13px}
+.url{background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0}
+.url code,td code,.mask,.unset{overflow-wrap:anywhere}
+.url code{user-select:all}
+pre{margin:0;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+pre code{user-select:all}
+figure{margin:18px 0 0}
+figcaption{font-weight:600;font-size:13px;margin-bottom:6px}
+.k{color:var(--accent)}.s{color:var(--green)}.n{color:var(--amber)}.w{color:var(--violet)}
+.mask{color:var(--violet);font-weight:700}
+.unset{color:var(--amber)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;vertical-align:top;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}
+thead th{color:var(--muted);font-weight:600}
+tbody th{font-weight:600}
+.md blockquote{margin:10px 0;padding:0 0 0 12px;border-left:3px solid var(--line);color:var(--muted)}
+.md table{width:auto;min-width:50%;margin:10px 0}
+.md pre{margin:10px 0}
+.left-out{margin-top:48px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--muted)}
+.printed{display:none}
+.v{display:none}
+@media (max-width:760px){
+.page{display:block}
+nav.toc{position:static;height:auto;max-height:60vh;border-right:0;border-bottom:1px solid var(--line)}
+main{padding:20px 16px 40px}
+h1{font-size:24px}
+.scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.req .scroll th,.req .scroll td{display:block;border:0;padding:0}
+.req .scroll tr{display:block;border-bottom:1px solid var(--line);padding:7px 0}
+.req .scroll td:empty{display:none}
+}
+@media print{
+:root{color-scheme:light}
+nav.toc,.skip,.perm,.draft,#design-source{display:none!important}
+.page{display:block}
+main{max-width:none;padding:0}
+body{font-size:11pt}
+.printed{display:block}
+h2,h3,h4,figcaption,.req>header,.url{break-after:avoid}
+pre,tr,figure{break-inside:avoid}
+.req:target>header{background:none;box-shadow:none}
+}
+.draft{background:var(--mark);border-bottom:2px dashed var(--violet);padding:8px 16px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.draft fieldset{margin:0;align-items:center}
+.draft legend{float:left;margin:0 10px 0 0}
+#design-source{border-top:2px dashed var(--violet);padding:24px 40px 60px;max-width:1000px;font-size:14px}
+.th{display:none}
+:root:has(#draft-th:checked) .th{display:inline}
+:root:has(#draft-th:checked) .en{display:none}
+:root:has(#env0:checked) .v.e0{display:inline}
+:root:has(#env1:checked) .v.e1{display:inline}
+:root:has(#k-http:checked) :is(.req:not(.t-http),li:not(.t-http)[class^=t-],section.folder:not(.has-http),nav details:not(.has-http),nav>ul:not(.has-http)){display:none}
+:root:has(#k-graphql:checked) :is(.req:not(.t-graphql),li:not(.t-graphql)[class^=t-],section.folder:not(.has-graphql),nav details:not(.has-graphql),nav>ul:not(.has-graphql)){display:none}
+:root:has(#k-sse:checked) :is(.req:not(.t-sse),li:not(.t-sse)[class^=t-],section.folder:not(.has-sse),nav details:not(.has-sse),nav>ul:not(.has-sse)){display:none}
+:root:has(#k-websocket:checked) :is(.req:not(.t-websocket),li:not(.t-websocket)[class^=t-],section.folder:not(.has-websocket),nav details:not(.has-websocket),nav>ul:not(.has-websocket)){display:none}
+:root:has(#k-grpc:checked) :is(.req:not(.t-grpc),li:not(.t-grpc)[class^=t-],section.folder:not(.has-grpc),nav details:not(.has-grpc),nav>ul:not(.has-grpc)){display:none}
+:root:has(#k-kafka:checked) :is(.req:not(.t-kafka),li:not(.t-kafka)[class^=t-],section.folder:not(.has-kafka),nav details:not(.has-kafka),nav>ul:not(.has-kafka)){display:none}
+</style>
+</head>
+<body>
+<div class="draft" role="note" aria-label="Draft only"><b>แถบของแบบร่าง พิราบไม่เขียนส่วนนี้</b><fieldset><legend>ภาษาของคำในเอกสาร</legend><label><input type="radio" name="draft-lang" id="draft-en" checked> English</label><label><input type="radio" name="draft-lang" id="draft-th"> ไทย</label></fieldset><a href="#design-source">ที่มาของแบบร่าง</a></div>
+<a class="skip" href="#content"><span class="en">Skip to the requests</span><span class="th" lang="th">ข้ามไปที่ request</span></a>
+<div class="page">
+<nav class="toc" aria-label="Requests">
+<p class="hint"><span class="en">Search this page with ⌘F or Ctrl+F.</span><span class="th" lang="th">ค้นหาในหน้านี้ด้วย ⌘F หรือ Ctrl+F</span></p>
+<fieldset><legend>Environment</legend><label><input type="radio" name="env" id="env0" checked> dev</label><label><input type="radio" name="env" id="env1"> staging</label></fieldset>
+<fieldset><legend><span class="en">Show type</span><span class="th" lang="th">แสดงประเภท</span></legend><label><input type="radio" name="kind" id="k-all" checked> <span class="en">All</span><span class="th" lang="th">ทั้งหมด</span></label><label><input type="radio" name="kind" id="k-http"> HTTP</label><label><input type="radio" name="kind" id="k-graphql"> GraphQL</label><label><input type="radio" name="kind" id="k-sse"> SSE</label><label><input type="radio" name="kind" id="k-websocket"> WebSocket</label><label><input type="radio" name="kind" id="k-grpc"> gRPC</label><label><input type="radio" name="kind" id="k-kafka"> Kafka</label></fieldset>
+<ul class="has-http has-http"><li class="t-http"><a href="#r-list-orders"><span class="ty GET">GET</span><span>List orders</span></a></li><li class="t-http"><a href="#r-create-order"><span class="ty POST">POST</span><span>Create order</span></a></li></ul><details open class="has-http has-graphql"><summary>Refunds</summary><ul><li class="t-http"><a href="#r-refund-order"><span class="ty POST">POST</span><span>Refund order</span></a></li><li class="t-graphql"><a href="#r-refund-status"><span class="ty GQL">GQL</span><span>Refund status</span></a></li></ul></details><details open class="has-sse has-websocket has-grpc has-kafka"><summary>Live</summary><ul><li class="t-sse"><a href="#r-order-events"><span class="ty SSE">SSE</span><span>Order events</span></a></li><li class="t-websocket"><a href="#r-live-orders"><span class="ty WS">WS</span><span>Live orders</span></a></li><li class="t-grpc"><a href="#r-watch-payment"><span class="ty gRPC">gRPC</span><span>Watch payment</span></a></li><li class="t-kafka"><a href="#r-order-created"><span class="ty Kafka">Kafka</span><span>Send order.created</span></a></li></ul></details>
+</nav>
+<main id="content" tabindex="-1">
+<h1>Orders</h1>
+<p class="meta"><span class="en">8 requests, 2 folders. Made on 2 January 2027.</span><span class="th" lang="th">8 request, 2 โฟลเดอร์ สร้างเมื่อ 2 มกราคม 2027</span></p>
+<p class="printed">Environment: <span class="v e0">dev</span><span class="v e1">staging</span></p>
+<div class="md"><p>Create, pay and cancel orders in <strong>axum-shop</strong>.</p><ul><li>Every call needs a token, except the health check.</li><li>Amounts are in baht.</li></ul><p>More: <a href="https://wiki.shop.test/orders" rel="noreferrer noopener">wiki.shop.test/orders</a></p></div>
+<h4><span class="en">Variables</span><span class="th" lang="th">ตัวแปร</span></h4>
+<div class="scroll" tabindex="0" role="region" aria-label="Variables"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value in</span><span class="th" lang="th">ค่าใน</span> <span class="v e0">dev</span><span class="v e1">staging</span></th></tr></thead><tbody><tr><th scope="row"><code>base_url</code></th><td><code><span class="v e0">http://api.shop.test</span><span class="v e1">https://api.staging.shop.test</span></code></td></tr><tr><th scope="row"><code>ws_url</code></th><td><code><span class="v e0">ws://api.shop.test</span><span class="v e1">wss://api.staging.shop.test</span></code></td></tr><tr><th scope="row"><code>grpc_host</code></th><td><code><span class="v e0">grpc.shop.test:50051</span><span class="v e1">grpc.staging.shop.test:443</span></code></td></tr><tr><th scope="row"><code>brokers</code></th><td><code><span class="v e0">kafka.shop.test:9092</span><span class="v e1">kafka.staging.shop.test:9093</span></code></td></tr><tr><th scope="row"><code>region</code></th><td><code><span class="v e0">th-dev</span><span class="v e1">th-stg</span></code></td></tr><tr><th scope="row"><code>api_token</code></th><td><code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></td></tr><tr><th scope="row"><code>client_secret</code></th><td><code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></td></tr><tr><th scope="row"><code>kafka_password</code></th><td><code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></td></tr></tbody></table></div>
+<section class="folder has-http has-http"><article id="r-list-orders" class="req t-http" aria-labelledby="r-list-orders-h">
+<header><span class="ty GET">GET</span><h3 id="r-list-orders-h">List orders</h3><a class="perm" href="#r-list-orders" aria-label="Link to List orders">#</a></header>
+<p class="url"><code><span class="v e0">http://api.shop.test</span><span class="v e1">https://api.staging.shop.test</span>/orders</code></p>
+<div class="md"><p>Newest first. Use <code>next</code> to read the next page.</p></div>
+<h4><span class="en">Params</span><span class="th" lang="th">Params</span></h4><div class="scroll" tabindex="0" role="region" aria-label="Params"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value</span><span class="th" lang="th">ค่า</span></th><th scope="col"><span class="en">Description</span><span class="th" lang="th">คำอธิบาย</span></th></tr></thead><tbody><tr><th scope="row"><code>status</code></th><td><code>paid</code></td><td>pending, paid or cancelled</td></tr><tr><th scope="row"><code>limit</code></th><td><code>20</code></td><td>1 to 100</td></tr></tbody></table></div><h4><span class="en">Headers</span><span class="th" lang="th">Headers</span></h4><div class="scroll" tabindex="0" role="region" aria-label="Headers"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value</span><span class="th" lang="th">ค่า</span></th><th scope="col"><span class="en">Description</span><span class="th" lang="th">คำอธิบาย</span></th></tr></thead><tbody><tr><th scope="row"><code>Accept</code></th><td><code>application/json</code></td><td></td></tr><tr><th scope="row"><code>X-Region</code></th><td><code><span class="v e0">th-dev</span><span class="v e1">th-stg</span></code></td><td></td></tr><tr><th scope="row"><code>X-Trace-Id</code></th><td><code><span class="unset">{{trace_id}}</span></code></td><td>Set by a script, so it has no value here</td></tr></tbody></table></div><h4>Auth</h4><p><b>Bearer Token</b> <span class="mu"><span class="en">inherited from the collection</span><span class="th" lang="th">รับจาก Collection</span></span></p><ul><li><code>token</code>: <code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></li></ul><figure class="code"><figcaption><span class="en">Response example</span><span class="th" lang="th">ตัวอย่าง response</span></figcaption><pre tabindex="0"><code>{
+  <span class="k">&quot;orders&quot;</span>: [{ <span class="k">&quot;id&quot;</span>: <span class="s">&quot;ord_1042&quot;</span>, <span class="k">&quot;total&quot;</span>: <span class="n">590</span>, <span class="k">&quot;paid&quot;</span>: <span class="n">true</span> }],
+  <span class="k">&quot;next&quot;</span>: <span class="n">null</span>
+}</code></pre></figure>
+</article><article id="r-create-order" class="req t-http" aria-labelledby="r-create-order-h">
+<header><span class="ty POST">POST</span><h3 id="r-create-order-h">Create order</h3><a class="perm" href="#r-create-order" aria-label="Link to Create order">#</a></header>
+<p class="url"><code><span class="v e0">http://api.shop.test</span><span class="v e1">https://api.staging.shop.test</span>/orders</code></p>
+<div class="md"><p>Makes an order from the items you send. The order stays <strong>pending</strong> until it is paid.</p>
+<ol><li>Send the items.</li><li>Keep the <code>id</code> in the answer.</li></ol>
+<table><thead><tr><th scope="col">Status</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td>201</td><td>Created</td></tr><tr><td>409</td><td>The key was used before</td></tr></tbody></table>
+<blockquote><p>A tag typed in Docs is shown as text: &lt;script&gt;alert(1)&lt;/script&gt;</p></blockquote>
+<pre><code>curl -H "Authorization: Bearer ***" {{base_url}}/orders</code></pre></div>
+<h4><span class="en">Headers</span><span class="th" lang="th">Headers</span></h4><div class="scroll" tabindex="0" role="region" aria-label="Headers"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value</span><span class="th" lang="th">ค่า</span></th><th scope="col"><span class="en">Description</span><span class="th" lang="th">คำอธิบาย</span></th></tr></thead><tbody><tr><th scope="row"><code>Content-Type</code></th><td><code>application/json</code></td><td></td></tr><tr><th scope="row"><code>Idempotency-Key</code></th><td><code><span class="unset">{{$guid}}</span></code></td><td>New for each send</td></tr><tr><th scope="row"><code>X-Api-Key</code></th><td><code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></td><td>Saved as it is by the author</td></tr></tbody></table></div><h4>Auth</h4><p><b>Bearer Token</b> <span class="mu"><span class="en">inherited from the collection</span><span class="th" lang="th">รับจาก Collection</span></span></p><ul><li><code>token</code>: <code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></li></ul><figure class="code"><figcaption><span class="en">Body · JSON</span><span class="th" lang="th">Body · JSON</span></figcaption><pre tabindex="0"><code>{
+  <span class="k">&quot;items&quot;</span>: [{ <span class="k">&quot;sku&quot;</span>: <span class="s">&quot;SEED-1KG&quot;</span>, <span class="k">&quot;qty&quot;</span>: <span class="n">2</span> }],
+  <span class="k">&quot;coupon&quot;</span>: <span class="n">null</span>,
+  <span class="k">&quot;card_token&quot;</span>: <span class="s">&quot;<span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span>&quot;</span>
+}</code></pre></figure>
+</article></section><section class="folder has-http has-graphql"><h2 id="f-refunds">Refunds</h2><div class="md"><p>Money back for a paid order. Only staff can call these.</p></div><article id="r-refund-order" class="req t-http" aria-labelledby="r-refund-order-h">
+<header><span class="ty POST">POST</span><h3 id="r-refund-order-h">Refund order</h3><a class="perm" href="#r-refund-order" aria-label="Link to Refund order">#</a></header>
+<p class="url"><code><span class="v e0">http://api.shop.test</span><span class="v e1">https://api.staging.shop.test</span>/orders/:id/refunds</code></p>
+<div class="md"><p>Refunds all or part of a paid order.</p></div>
+<h4><span class="en">Path variables</span><span class="th" lang="th">Path variables</span></h4><div class="scroll" tabindex="0" role="region" aria-label="Path variables"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value</span><span class="th" lang="th">ค่า</span></th><th scope="col"><span class="en">Description</span><span class="th" lang="th">คำอธิบาย</span></th></tr></thead><tbody><tr><th scope="row"><code>id</code></th><td><code>ord_1042</code></td><td>The order to refund</td></tr></tbody></table></div><h4>Auth</h4><p><b>Bearer Token</b> <span class="mu"><span class="en">inherited from the collection</span><span class="th" lang="th">รับจาก Collection</span></span></p><ul><li><code>token</code>: <code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></li></ul><figure class="code"><figcaption><span class="en">Body · JSON</span><span class="th" lang="th">Body · JSON</span></figcaption><pre tabindex="0"><code>{
+  <span class="k">&quot;amount&quot;</span>: <span class="n">590</span>,
+  <span class="k">&quot;reason&quot;</span>: <span class="s">&quot;damaged&quot;</span>
+}</code></pre></figure>
+</article><article id="r-refund-status" class="req t-graphql" aria-labelledby="r-refund-status-h">
+<header><span class="ty GQL">GQL</span><h3 id="r-refund-status-h">Refund status</h3><a class="perm" href="#r-refund-status" aria-label="Link to Refund status">#</a></header>
+<p class="url"><code><span class="v e0">http://api.shop.test</span><span class="v e1">https://api.staging.shop.test</span>/graphql</code></p>
+
+<h4>Auth</h4><p><b>Bearer Token</b> <span class="mu"><span class="en">inherited from the collection</span><span class="th" lang="th">รับจาก Collection</span></span></p><ul><li><code>token</code>: <code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></li></ul><figure class="code"><figcaption><span class="en">Query</span><span class="th" lang="th">Query</span></figcaption><pre tabindex="0"><code><span class="w">query</span> RefundStatus(<span class="n">$id</span>: ID!) {
+  order(id: <span class="n">$id</span>) {
+    id
+    refunds { amount state }
+  }
+}</code></pre></figure><figure class="code"><figcaption><span class="en">Variables</span><span class="th" lang="th">ตัวแปรของ query</span></figcaption><pre tabindex="0"><code>{
+  <span class="k">&quot;id&quot;</span>: <span class="s">&quot;ord_1042&quot;</span>
+}</code></pre></figure>
+</article></section><section class="folder has-sse has-websocket has-grpc has-kafka"><h2 id="f-live">Live</h2><div class="md"><p>Streams and messages about orders.</p></div><article id="r-order-events" class="req t-sse" aria-labelledby="r-order-events-h">
+<header><span class="ty SSE">SSE</span><h3 id="r-order-events-h">Order events</h3><a class="perm" href="#r-order-events" aria-label="Link to Order events">#</a></header>
+<p class="url"><code><span class="v e0">http://api.shop.test</span><span class="v e1">https://api.staging.shop.test</span>/orders/events</code></p>
+<div class="md"><p>One event for each change of an order.</p></div>
+<h4><span class="en">Headers</span><span class="th" lang="th">Headers</span></h4><div class="scroll" tabindex="0" role="region" aria-label="Headers"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value</span><span class="th" lang="th">ค่า</span></th><th scope="col"><span class="en">Description</span><span class="th" lang="th">คำอธิบาย</span></th></tr></thead><tbody><tr><th scope="row"><code>Accept</code></th><td><code>text/event-stream</code></td><td></td></tr></tbody></table></div><h4>Auth</h4><p><b>API Key</b> <span class="mu"><span class="en">in the header</span><span class="th" lang="th">ใส่ใน header</span></span></p><ul><li><code>X-Api-Key</code>: <code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></li></ul><h4><span class="en">Connection</span><span class="th" lang="th">การเชื่อมต่อ</span></h4><p><span class="en">Connects again after a break.</span><span class="th" lang="th">ต่อใหม่เองเมื่อหลุด</span></p>
+</article><article id="r-live-orders" class="req t-websocket" aria-labelledby="r-live-orders-h">
+<header><span class="ty WS">WS</span><h3 id="r-live-orders-h">Live orders</h3><a class="perm" href="#r-live-orders" aria-label="Link to Live orders">#</a></header>
+<p class="url"><code><span class="v e0">ws://api.shop.test</span><span class="v e1">wss://api.staging.shop.test</span>/orders/live</code></p>
+
+<p><span class="mu"><span class="en">Subprotocol</span><span class="th" lang="th">Subprotocol</span></span> <code>orders.v1</code></p><figure class="code"><figcaption><span class="en">Message · Subscribe</span><span class="th" lang="th">ข้อความ · Subscribe</span></figcaption><pre tabindex="0"><code>{ <span class="k">&quot;type&quot;</span>: <span class="s">&quot;subscribe&quot;</span>, <span class="k">&quot;channel&quot;</span>: <span class="s">&quot;orders&quot;</span> }</code></pre></figure><figure class="code"><figcaption><span class="en">Message · Ping</span><span class="th" lang="th">ข้อความ · Ping</span></figcaption><pre tabindex="0"><code>{ <span class="k">&quot;type&quot;</span>: <span class="s">&quot;ping&quot;</span> }</code></pre></figure>
+</article><article id="r-watch-payment" class="req t-grpc" aria-labelledby="r-watch-payment-h">
+<header><span class="ty gRPC">gRPC</span><h3 id="r-watch-payment-h">Watch payment</h3><a class="perm" href="#r-watch-payment" aria-label="Link to Watch payment">#</a></header>
+<p class="url"><code><span class="v e0">grpc.shop.test:50051</span><span class="v e1">grpc.staging.shop.test:443</span></code></p>
+
+<p><span class="mu"><span class="en">Method</span><span class="th" lang="th">Method</span></span> <code>shop.payment.v1.Payments/Watch</code> <span class="mu"><span class="en">server streaming, schema from reflection</span><span class="th" lang="th">server streaming, อ่าน schema จาก reflection</span></span></p><h4><span class="en">Metadata</span><span class="th" lang="th">Metadata</span></h4><div class="scroll" tabindex="0" role="region" aria-label="Metadata"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value</span><span class="th" lang="th">ค่า</span></th><th scope="col"><span class="en">Description</span><span class="th" lang="th">คำอธิบาย</span></th></tr></thead><tbody><tr><th scope="row"><code>authorization</code></th><td><code>Bearer <span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></td><td></td></tr></tbody></table></div><figure class="code"><figcaption><span class="en">Message</span><span class="th" lang="th">ข้อความ</span></figcaption><pre tabindex="0"><code>{
+  <span class="k">&quot;order_id&quot;</span>: <span class="s">&quot;ord_1042&quot;</span>
+}</code></pre></figure>
+</article><article id="r-order-created" class="req t-kafka" aria-labelledby="r-order-created-h">
+<header><span class="ty Kafka">Kafka</span><h3 id="r-order-created-h">Send order.created</h3><a class="perm" href="#r-order-created" aria-label="Link to Send order.created">#</a></header>
+<p class="url"><code><span class="v e0">kafka.shop.test:9092</span><span class="v e1">kafka.staging.shop.test:9093</span></code></p>
+
+<p><span class="mu"><span class="en">Produce to topic</span><span class="th" lang="th">ส่งเข้า topic</span></span> <code>order.created</code></p><h4>Auth</h4><p><b>SASL/SCRAM-SHA-512</b> <span class="mu"><span class="en">on the request</span><span class="th" lang="th">ตั้งที่ request</span></span></p><ul><li><code>username</code>: <code>orders-app</code></li><li><code>password</code>: <code><span class="mask">***<span class="vh"> <span class="en">Secret value, not in this file</span><span class="th" lang="th">ค่าลับ ไม่อยู่ในไฟล์นี้</span></span></span></code></li></ul><h4><span class="en">Headers</span><span class="th" lang="th">Headers</span></h4><div class="scroll" tabindex="0" role="region" aria-label="Headers"><table><thead><tr><th scope="col"><span class="en">Name</span><span class="th" lang="th">ชื่อ</span></th><th scope="col"><span class="en">Value</span><span class="th" lang="th">ค่า</span></th><th scope="col"><span class="en">Description</span><span class="th" lang="th">คำอธิบาย</span></th></tr></thead><tbody><tr><th scope="row"><code>source</code></th><td><code>orders-api</code></td><td></td></tr></tbody></table></div><figure class="code"><figcaption><span class="en">Key</span><span class="th" lang="th">Key</span></figcaption><pre tabindex="0"><code>ord_1042</code></pre></figure><figure class="code"><figcaption><span class="en">Value · JSON</span><span class="th" lang="th">Value · JSON</span></figcaption><pre tabindex="0"><code>{
+  <span class="k">&quot;order_id&quot;</span>: <span class="s">&quot;ord_1042&quot;</span>,
+  <span class="k">&quot;total&quot;</span>: <span class="n">590</span>
+}</code></pre></figure>
+</article></section>
+<p class="left-out"><span class="en">Not in this file: scripts, values kept only on the author's computer, certificate files and their paths. Secrets show as ***.</span><span class="th" lang="th">ไม่อยู่ในไฟล์นี้: script, ค่าที่เก็บเฉพาะในเครื่องของผู้สร้าง, ไฟล์ certificate และที่อยู่ของไฟล์ ค่าลับแสดงเป็น ***</span></p>
+</main>
+</div>
+<section id="design-source" lang="th">
+<h2>ที่มาของแบบร่าง (อยู่นอกเอกสาร พิราบไม่เขียนส่วนนี้ รวมทั้งแถบบนสุด)</h2>
+<h3>ข้อกำหนดของตัวเขียนไฟล์ (สำหรับคนสร้าง)</h3>
+<ul>
+<li><b>ไม่มี script เลย</b> (Q117, ด่าน T10): สลับ Environment และกรองประเภทด้วย radio กับ <code>:has()</code>, พับโฟลเดอร์ด้วย <code>&lt;details&gt;</code>, ลิงก์ตรงด้วย <code>#id</code>, ค้นด้วย ⌘F ของเบราว์เซอร์, คัดลอกโดยคลิกกล่อง (<code>user-select:all</code>) แล้วกด ⌘C</li>
+<li><b>Policy</b>: <code>&lt;meta http-equiv="Content-Security-Policy"&gt;</code> อยู่ถัดจาก charset ก่อนทุกอย่างที่โหลดได้: <code>default-src 'none'; style-src 'sha256-…'; base-uri 'none'; form-action 'none'</code> ค่า hash คือ SHA-256 (base64) ของ byte ทั้งหมดระหว่าง <code>&lt;style&gt;</code> กับ <code>&lt;/style&gt;</code> คำนวณตอนเขียนทุกครั้ง เพราะ CSS เปลี่ยนตามจำนวน Environment ห้ามมี <code>style="…"</code> และ <code>frame-ancestors</code> ใช้ใน meta ไม่ได้</li>
+<li><b>Escape</b>: ข้อความของผู้ใช้ทุกจุด (ชื่อ, คำอธิบาย, ค่า, URL, ชื่อ Environment และโฟลเดอร์, Docs, body) escape <code>&amp; &lt; &gt; " '</code> ก่อนใส่ · <code>id</code> สร้างจาก slug ที่ตัวเขียนทำเองและไม่ซ้ำ · ห้ามมีข้อความของผู้ใช้ใน CSS ชื่อ Environment ใช้เป็น <code>e0</code>, <code>e1</code></li>
+<li><b>ปิดรหัสก่อน escape และก่อนใส่สี</b> บนค่าดิบ รวมค่าที่บันทึกตามเดิมและรหัสใน Docs (Q117) แล้วตรวจไฟล์ที่เสร็จอีกรอบด้วยค่าเดิม, base64 และ URL-encoded ตาม T10</li>
+<li><b>Markdown ออกได้เฉพาะ</b> <code>p h4 h5 h6 strong em del code pre ul ol li blockquote hr br table thead tbody tr th td a</code> · หัวข้อใน Docs เลื่อนลงเริ่มที่ h4 · <code>a</code> มีได้แค่ <code>href</code> ที่ขึ้นต้น <code>http:</code>, <code>https:</code>, <code>mailto:</code> หรือ <code>#</code> กับ <code>rel="noreferrer noopener"</code> อย่างอื่นแสดงเป็นข้อความ · HTML ที่พิมพ์ใน Docs แสดงเป็นข้อความ · รูปไม่ใส่ เหลือ alt · รายการตรวจแสดงเป็น ☐ ☑ · ไม่มี class, id หรือ style จาก Docs</li>
+<li>ค่าใน <code>*.local</code>, ค่าที่ script ตั้ง และตัวแปรที่ไม่มีค่า แสดงเป็น <code>{{ชื่อ}}</code> · ตัวแปรในข้อความ Docs ไม่ถูกแทนค่า · ไฟล์ certificate, ที่อยู่ไฟล์ของ body แบบ binary และของ .proto ไม่ใส่</li>
+<li>คำของพิราบในเอกสาร (เช่น หัวตาราง) ใช้ภาษาของแอปตอนกดสร้าง สวิตช์ภาษาด้านบนมีไว้ดูแบบร่างเท่านั้น ชื่อ Params, Headers, Auth, Body, Environment คงเป็นอังกฤษ</li>
+<li>ธีมตามระบบด้วย <code>prefers-color-scheme</code> พิมพ์เป็นพื้นขาวเสมอ และบอกชื่อ Environment ที่เลือกอยู่</li>
+</ul>
+<h3>ui-ux-pro-max</h3>
+<ul>
+<li>อ่าน <code>.hamcache/design/design-system/pirap/MASTER.md</code> แล้วใช้สีชุดเดียวกับแอป ฟอนต์เป็นของระบบเพราะห้ามโหลดจากข้างนอก เลือกประเภทและ Environment ในเอกสารใช้ radio ต่างจากกติกา dropdown ของแอป เพื่อให้เห็นตัวเลือกทั้งหมด</li>
+<li><code>"documentation sidebar navigation deep linking" --domain ux</code>: Deep Linking, Sticky Navigation ใช้กับลิงก์ของแต่ละ request และรายการด้านข้างที่อยู่กับที่</li>
+<li><code>"print responsive table overflow" --domain ux</code>: Table Handling ตารางกลายเป็นแถวซ้อนที่จอแคบ</li>
+<li><code>"keyboard skip link focus" --domain ux</code>: Skip Links, Focus States ใช้ทั้งสองข้อ</li>
+</ul>
+<h3>Modern Web Guidance</h3>
+<p>อ่าน <code>security</code> (CSP แบบ hash, <code>base-uri 'none'</code>), <code>html</code>, <code>dark-mode</code>, <code>child-state-based-styling</code> (<code>:has()</code> เป็น Baseline ตั้งแต่ 2023-12 ไม่ทำ fallback แบบ script เพราะไฟล์ห้ามมี script) ค้น "print styles for document" แล้วไม่มีคู่มือที่ตรง</p>
+<h3>Pre-Delivery Checklist</h3>
+<ul>
+<li>ไม่ใช้ emoji เป็นไอคอน: ผ่าน</li>
+<li>ตัวหนังสือต่างจากพื้น 4.5:1 ขึ้นไป สองธีม สองภาษา: ผ่าน (วัดด้วย script)</li>
+<li>ใช้คีย์บอร์ดอย่างเดียวได้ เห็น focus: ผ่าน ยกเว้นการคัดลอก ที่ต้องใช้เมาส์หรือเลือกข้อความเอง</li>
+<li>กว้าง 390 ไม่เลื่อนแนวนอน: ผ่าน</li>
+<li>พิมพ์ได้: ผ่าน</li>
+<li>ไม่มี animation จึงไม่เกี่ยวกับ reduced motion</li>
+<li>ไม่มี console error และไม่เรียก network: ผ่าน</li>
+</ul>
+</section>
+
+</body>
+</html>
