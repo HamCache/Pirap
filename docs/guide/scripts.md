@@ -47,7 +47,7 @@ If a pre-request script fails or calls `pm.execution.skipRequest()`, the request
 
 `pm.sendRequest` uses your variables, the saved cookies and the proxy of the request. It does not use the request's Auth tab or client certificate.
 
-`setNextRequest` does nothing when you send one request. It is for [flows](./flows), which are planned for version `0.4.0`.
+`setNextRequest` does nothing when you send one request. It is for [flows](./flows), which are planned for version `0.5.0`.
 
 ## Limits
 

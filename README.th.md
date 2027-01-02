@@ -34,9 +34,11 @@
 | รุ่น | มีอะไรเพิ่ม |
 | --- | --- |
 | 0.3.0 | นำเข้าและส่งออก OpenAPI, Postman, Insomnia, Bruno, HAR และ cURL รวมถึง SSE, WebSocket และ webhook |
-| 0.4.0 | Flow บนผืนงาน และ NFT (Non-Functional Test) |
-| 0.5.0 | Load test ที่ใช้คำและ script แบบ k6 |
-| 0.6.0 | MCP server ในเครื่องสำหรับโปรแกรม AI ปิดไว้จนกว่าคุณจะเปิด |
+| 0.4.0 | Mock server ในเครื่องที่ตอบแทน API จริง |
+| 0.5.0 | Flow บนผืนงาน และ NFT (Non-Functional Test) |
+| 0.6.0 | Load test ที่ใช้คำและ script แบบ k6 |
+| 0.7.0 | MCP server ในเครื่องสำหรับโปรแกรม AI ปิดไว้จนกว่าคุณจะเปิด |
+| 0.8.0 | แผง AI ในแอป ที่ใช้โปรแกรม AI ที่คุณมีอยู่แล้ว |
 
 ## ติดตั้ง
 

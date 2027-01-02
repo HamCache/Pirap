@@ -148,7 +148,7 @@ let app = ApiRouter::new()
 
 <section aria-labelledby="load">
 
-<SectionHead id="load" title="Planned for 0.5.0: load tests in k6 words">
+<SectionHead id="load" title="Planned for 0.6.0: load tests in k6 words">
 Executors, stages and thresholds will keep their k6 names, and you will be able to import and export k6 scripts.
 </SectionHead>
 

@@ -9,7 +9,7 @@ faq:
   - q: Does Pirap read a source file that a teammate imported?
     a: Not until you agree to it on your computer. Importing the file yourself counts as agreeing.
   - q: Which value wins when a variable is set in several places?
-    a: A value a script sets for one send comes first, then the environment, the folder, the collection and last the global value. A value that a script stored on this computer is used before the value in the file of the same place. Flows add a level of their own in version 0.4.0.
+    a: A value a script sets for one send comes first, then the environment, the folder, the collection and last the global value. A value that a script stored on this computer is used before the value in the file of the same place. Flows add a level of their own in version 0.5.0.
 ---
 
 # Environments

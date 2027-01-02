@@ -42,8 +42,10 @@ The [README of the packages](https://github.com/HamCache/Pirap/blob/main/package
 | Crate | Role | Version |
 | --- | --- | --- |
 | `net` | SSE and WebSocket, added to the crate above | `0.3.0` |
-| `loadgen` | The load generator | `0.5.0` |
-| `mcp` | The MCP server | `0.6.0` |
+| `mock` | The mock server | `0.4.0` |
+| `loadgen` | The load generator | `0.6.0` |
+| `mcp` | The MCP server | `0.7.0` |
+| `agent` | The link to an AI program, for the AI panel | `0.8.0` |
 
 The app and the MCP service will be separate programs that call the same `application` layer. That is how [MCP](./mcp) will work while the app is closed, with the same permissions.
 
