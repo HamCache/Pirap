@@ -195,11 +195,10 @@
 .tab {
   position: relative;
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 1 122px;
   align-items: center;
   gap: 6px;
-  min-inline-size: 124px;
-  max-inline-size: 190px;
+  min-inline-size: 92px;
   min-block-size: 36px;
   margin-block-end: -1px;
   padding: 0 28px 0 10px;
@@ -228,7 +227,7 @@
 }
 
 .frame .tab[aria-current] {
-  flex-shrink: 0;
+  flex: 0 0 188px;
   border-color: var(--line);
   background: var(--panel);
   color: var(--ink);
