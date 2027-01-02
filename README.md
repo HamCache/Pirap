@@ -6,6 +6,8 @@
 
 **English** · [ภาษาไทย](README.th.md)
 
+**No account. No cloud. No tracking.**
+
 Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in Rust. It stores everything as files in a folder you choose and follows your git branch.
 
 > [!NOTE]
