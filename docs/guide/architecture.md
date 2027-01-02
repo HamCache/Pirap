@@ -47,7 +47,7 @@ The [README of the packages](https://github.com/HamCache/Pirap/blob/main/package
 | `mcp` | The MCP server | `0.7.0` |
 | `agent` | The link to an AI program, for the AI panel | `0.8.0` |
 
-The app and the MCP service will be separate programs that call the same `application` layer. That is how [MCP](./mcp) will work while the app is closed, with the same permissions.
+The app and the MCP service will be one program file that runs as two processes: the window, and a service in the background. Both call the same `application` layer, so [MCP](./mcp) works while the app is closed, with the same permissions.
 
 Every import of an API document will convert to one model in the middle, and every export will start from it. What the model cannot hold goes into the [report](./import-export).
 

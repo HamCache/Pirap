@@ -18,7 +18,19 @@ A workspace is a folder you choose. Pirap stores everything for that piece of wo
 
 Choose a folder in the first window, drop one on it, or press <kbd>⌘</kbd><kbd>O</kbd>. Pirap lists the folders you opened before. An empty folder works too, and so does one without git.
 
+Pirap starts with this list, not with the last workspace, and the list keeps 20 folders. The app has one window, so another folder takes the place of the one that is open.
+
 The workspace name at the top left switches to another folder.
+
+### Open from a terminal
+
+Give Pirap a folder to open at the start:
+
+```sh
+/Applications/Pirap.app/Contents/MacOS/pirap --workspace ~/work/shop
+```
+
+`--version` prints the version.
 
 ## Layout
 
@@ -79,6 +91,12 @@ Pirap ignores the private files in two places. It adds these lines to your repos
 
 A second `.gitignore` inside `pirap/` says the same and is not committed, so it still works after you switch to a branch that lacks the first. If git would still take a private file, Pirap [does not write it](./secrets#when-git-tracks-a-private-file).
 
+## When a file cannot be read
+
+If a YAML file has a mistake, for example after a merge, Pirap names the file, and also the line if it can. It does not change the file, and your draft of it is safe. Correct the file in an editor, and Pirap reads it again by itself.
+
+Pirap does not replace a read-only file. It says that it has no permission, and your changes stay in the draft.
+
 ## What is stored elsewhere
 
 [Settings](./settings) that belong to the app and not to a workspace are in `~/Library/Application Support/Pirap/`: the theme, the language, the history limits, the list of workspaces, your answers to its questions, and the [script packages](./scripts#packages) you downloaded.
@@ -89,7 +107,8 @@ Each version adds its own files to the same folder:
 
 | Path in `pirap/` | In git | What it will hold | Version |
 | --- | --- | --- | --- |
-| `mocks/` | Yes | Mock servers | `0.4.0` |
+| `mocks/` | Yes | [Mock servers](./mock-servers), one folder each | `0.4.0` |
+| `packages/` | Yes | Code of packages from a Postman team | `0.4.0` |
 | `flows/` | Yes | [Flows](./flows), one folder each | `0.5.0` |
 | `nfts/` | Yes | [NFTs](./nfts) | `0.5.0` |
 | `loadtests/` | Yes | [Load tests](./load-tests) | `0.6.0` |

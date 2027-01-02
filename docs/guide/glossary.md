@@ -22,6 +22,8 @@ terms:
     text: A value that a script set on this computer. It is used before the value in the file and stays out of git until you save it.
   - name: Draft
     text: An edit that is not saved yet, kept on this computer with the git branch where it started.
+  - name: Global
+    text: Variables of the whole workspace. Every collection can use them, and every other place wins over them.
   - name: Tab
     text: A request, folder or collection left open in the Request menu. Closing a tab does not delete a draft unless you choose to.
   - name: Flow
@@ -31,15 +33,23 @@ terms:
   - name: Source request
     text: The request that a step was copied from. Planned for version 0.5.0.
   - name: Shared value
-    text: A value taken from one step's response for later steps. It exists only during that run. Planned for version 0.5.0.
+    text: A value taken from one step's response, a message or a script for later steps. It exists only during that run. Planned for version 0.5.0.
+  - name: Previous round
+    text: The round of a loop before the current one. A step in the loop can use its values. Planned for version 0.5.0.
   - name: NFT
     text: A non-functional test. It holds pass or fail limits for one or more flows. Planned for version 0.5.0.
+  - name: Criterion
+    text: One limit of an NFT, such as 95% of responses within 300 ms. Planned for version 0.5.0.
   - name: Load test
     text: One request sent many times, following a plan written in k6 words. Planned for version 0.6.0.
   - name: VU
     text: A virtual user in a load test. It sends the request, waits and repeats. Planned for version 0.6.0.
   - name: Executor
     text: The rule that decides how many VUs or iterations a load test runs over time. The names are k6's. Planned for version 0.6.0.
+  - name: Iteration
+    text: One turn of a VU, which sends the request once. Planned for version 0.6.0.
+  - name: Threshold
+    text: A limit for a whole load test, such as p(95)<300. Planned for version 0.6.0.
   - name: Parallel frame
     text: A box in a flow with up to 10 lanes. The lanes run at the same time. Planned for version 0.5.0.
   - name: History
@@ -50,6 +60,18 @@ terms:
     text: A password, key or token. Pirap guesses which values are credentials from their names and format, and asks before it saves one to a YAML file.
   - name: MCP
     text: Model Context Protocol, the way an AI program uses tools in other programs. Planned for version 0.7.0.
+  - name: Secret host
+    text: A host that you allowed a secret to go to. Pirap asks before the secret goes to another one.
+  - name: Mock server
+    text: A server on your Mac that answers your app with the responses you choose, in place of the real API. Planned for version 0.4.0.
+  - name: Route
+    text: A method and a path that a mock server answers, such as GET /orders/:id. Planned for version 0.4.0.
+  - name: Example
+    text: A saved response of a request, with the request that caused it. Planned for version 0.4.0.
+  - name: AI panel
+    text: The panel at the right of the window where you tell an AI program what to do in Pirap. Planned for version 0.8.0.
+  - name: Provider
+    text: The AI program that the AI panel uses, such as Claude Code. Planned for version 0.8.0.
 ---
 
 # Glossary

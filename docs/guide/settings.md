@@ -25,6 +25,14 @@ Open **Settings** at the bottom of the menu on the left, or press <kbd>⌘</kbd>
 
 The language and theme are also at the top right of the window.
 
+## The bottom bar
+
+The bar at the bottom of the window has, from left to right, the [git branch](./git#the-branch-window), a button that opens Pirap on GitHub, [Cookies](./requests#cookies), [Dev Tools](./requests#dev-tools) and the version. Select the version to open **Settings**.
+
+The window cannot be smaller than 900 × 624.
+
+## About
+
 **About Pirap** shows the version, the licences of Pirap and the libraries in it, and where the settings file is.
 
 ## History
@@ -53,20 +61,11 @@ The same folder holds your answers for each workspace:
 - the hosts you approved, and the files you chose to send
 - the collections that can use the [vault](./scripts#vault), and the hosts that a [page of a script](./scripts#visualizer) can use
 
+From version `0.7.0`, it will also hold the settings of [MCP](./mcp): the port, the workspaces you allow and the scripts you approved.
+
 ## Keyboard shortcuts
 
-| Keys | Action |
-| --- | --- |
-| <kbd>⌘</kbd><kbd>O</kbd> | Open another folder |
-| <kbd>⌘</kbd><kbd>1</kbd> to <kbd>⌘</kbd><kbd>8</kbd> | Go to a menu, in the order of the list on the left |
-| <kbd>⌘</kbd><kbd>,</kbd> | Settings |
-| <kbd>⌘</kbd><kbd>B</kbd> | Show or hide the sidebar |
-| <kbd>⌘</kbd><kbd>K</kbd> | Search requests and environments |
-| <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd> | Show or hide the [Dev Tools](./requests#dev-tools) |
-| <kbd>⌘</kbd><kbd>W</kbd> | Close the request tab. Outside **Request**, or with no tab open, close the window |
-| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>W</kbd> | Close the window |
-
-[Tabs and drafts](./requests#tabs-and-drafts) has the keys for requests.
+[Search and keyboard](./keyboard) lists every shortcut.
 
 ## Common questions
 

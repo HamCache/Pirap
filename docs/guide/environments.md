@@ -109,6 +109,16 @@ A variable with `secret: true` has no `value` line. Until you type its value in 
 
 If Pirap cannot read the file, it names the line and leaves the file alone.
 
+## Variables of the whole workspace
+
+A variable can also belong to the whole workspace. Every collection can use it, in every environment. It is the last place Pirap looks, so a variable with the same name in the environment, the folder or the collection is used first.
+
+Version `0.2` has no screen that lists these variables. You can set one in three ways:
+
+- Choose **No environment** at the top right, point at the variable in a request, and type in the **Global** box of [its card](./requests#see-the-current-value).
+- Use `pm.globals.set` in a [script](./scripts). The value stays on this Mac.
+- Edit `pirap/globals.yaml`.
+
 ## Values from scripts
 
 When a [script](./scripts) sets a variable, the value goes to a `*.local` file on this computer and its type is **This Mac only**. It is used instead of the value in the YAML file. It reaches the YAML file, and so git, only when you select **Save to environment**.

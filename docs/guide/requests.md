@@ -70,7 +70,7 @@ Select **Send**, or press <kbd>⌘</kbd><kbd>↩</kbd>. While Pirap waits for th
 
 Stopping cancels the request at once and skips the post-response script. On HTTP/1.1 the connection closes, and on HTTP/2 only that request's stream ends. The server may already have received the request, so check before you send a `POST` again.
 
-If a variable or a field has no value, Pirap sends nothing. It lists what is missing, with a button that opens the place to fill in.
+If a variable or a field has no value, Pirap sends nothing. It lists what is missing, with a button that opens the place to fill in. [When a request fails](./request-problems) explains the other messages.
 
 ### The question before a secret goes to a new host
 
@@ -87,13 +87,13 @@ The first time a request sends a secret, a client certificate or a file you chos
 
 The response shows its status, time and size, and has these tabs:
 
-- **Body** shows the content as **Raw**, **Pretty** or **Preview**. Preview shows pictures and Markdown. An SVG picture is drawn without opening any file it names. You can search the body, copy it or save it to a file.
+- **Body** shows the content as **Raw**, **Pretty** or **Preview**. Preview shows pictures and Markdown. An SVG picture is drawn without opening any file it names. The **Language** menu sets the colours for JSON, XML, HTML, JavaScript, GraphQL, Markdown or plain text, and **Wrap** breaks long lines. You can search the body with <kbd>⌘</kbd><kbd>F</kbd>, copy it or save it to a file.
 - **Headers** lists the headers of the response.
 - **Cookies** lists the cookies the server set.
 - **Tests** lists the results of the tests in your [scripts](./scripts).
 - **Visualize** shows [a page that a script made](./scripts#visualizer).
 
-A body that is too large to show can still be saved to a file. Pirap keeps the first 100 MB of a body.
+Pirap does not wrap the lines of a body over 1 MB. It does not show a body over 20 MB, but you can save it to a file. It keeps the first 100 MB of a body.
 
 ## See the current value
 
@@ -105,11 +105,31 @@ The card has a box for **Collection Vars** and one for the active [environment](
 
 Type in a box to change the value. Press <kbd>↩</kbd> to save it to the file or <kbd>esc</kbd> to leave it. **Undo** puts the old value back. If a script set the value, the card says so, and **Clear it** removes the script's value.
 
-Some values are made by Pirap each time you send. For example, <code v-pre>{{$guid}}</code> is a new ID, <code v-pre>{{$timestamp}}</code> is the current time in seconds, and <code v-pre>{{$randomInt}}</code> is a random number.
+### Values that Pirap makes
+
+These names get a new value each time you send:
+
+| Name | Value |
+| --- | --- |
+| <code v-pre>{{$guid}}</code>, <code v-pre>{{$randomUUID}}</code> | A new ID |
+| <code v-pre>{{$timestamp}}</code> | The current time in seconds |
+| <code v-pre>{{$isoTimestamp}}</code> | The current time as text, in ISO 8601 |
+| <code v-pre>{{$randomInt}}</code> | A whole number from 0 to 1000 |
+| <code v-pre>{{$randomBoolean}}</code> | `true` or `false` |
+| <code v-pre>{{$randomAlphaNumeric}}</code> | One letter or digit |
+
+Other names that Postman makes, such as <code v-pre>{{$randomEmail}}</code>, have no value in Pirap.
 
 ## Params
 
 The Params tab lists the query parameters in a table. The table and the URL follow each other. Clear a row's checkbox to leave it out without deleting it. Path variables such as `:id` get rows of their own. **Bulk edit** shows the same rows as text, and **Back to the table** returns.
+
+The tables for headers and form fields work the same way:
+
+- Paste several lines of `name: value`, or cells from a spreadsheet, and each line becomes a row.
+- <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd> move a row.
+- <kbd>⌘</kbd><kbd>Z</kbd> brings back a row you deleted.
+- **Description** is a note for you. It is not sent.
 
 ## Auth
 
@@ -136,6 +156,8 @@ Pick a type, and the form shows its fields.
 
 For OAuth 2.0 and OpenID Connect, **Get new token** opens your browser when the service needs you to sign in. Pirap can refresh the token when it expires.
 
+The service sends its answer to the **Callback URL**. It is `http://127.0.0.1:7473/callback` at first. Register that address with the service. You can type another one, but it must be an `http` address on this computer. Pirap waits 5 minutes for you to sign in. **Forget token** removes the token from this Mac. A token belongs to the environment you got it in, and Pirap does not use it in another one.
+
 Passwords, keys and tokens in this tab go to a [`*.secret` file](./secrets), not to the YAML file.
 
 ## Headers
@@ -156,7 +178,7 @@ Pirap sets `Content-Type` from the body, and you can type another one. Pirap sen
 
 ### GraphQL
 
-Type the query and its variables in two editors. **Load schema** asks the server for its schema, and the query editor then suggests fields from it. **Operation name** is needed only when the query has more than one operation.
+Type the query and its variables in two editors. **Load schema** asks the server for its schema, and the query editor then suggests fields from it. **Load again** gets the newest one. The schema is in memory only, so load it again after you start Pirap. It can be up to 16 MB. **Operation name** is needed only when the query has more than one operation.
 
 ## Script
 
@@ -168,15 +190,25 @@ These apply to one request and start at a default you can restore with **Reset t
 
 <Shot name="request-settings" alt="The Settings tab with the HTTP version, timeout, proxy and cookies under Connection, and four options under Redirect" caption="The Settings tab, with sample data." />
 
-- **Connection:** HTTP version, timeout and saved cookies
-- **Redirect:** whether to follow redirects, how many, and what to keep
-- **URL and response parsing:** automatic URL encoding and strict HTTP parsing
-- **Proxy:** the one of the folder or collection, the one of this Mac, none, or your own. The proxy password is stored like the ones in the Auth tab
-- **TLS:** certificate check, client certificate, protocol versions and cipher suites
+| Group | What you can set | At first |
+| --- | --- | --- |
+| **Connection** | HTTP version, timeout and saved cookies | Automatic version, no time limit, cookies on |
+| **Redirect** | Whether to follow redirects, how many, and what to keep | Follows up to 10. `Authorization` is not sent to another host |
+| **URL and response parsing** | Automatic URL encoding and strict HTTP parsing | Encoding on, strict parsing off |
+| **Proxy** | The one of the folder or collection, the one of this Mac, none, or your own | The one of the folder or collection. When neither sets one, the one of this Mac |
+| **TLS** | Certificate check, client certificate, protocol versions and cipher suites | Check on, TLS 1.0 and 1.1 off |
+
+### Your own proxy
+
+Choose **Custom** and type the address. It can start with `http`, `https`, `socks5` or `socks5h`. Without one of these, Pirap uses `http`.
+
+Put the user name and the password in their own fields, not in the address. The password is stored like the ones in the Auth tab.
+
+**Hosts that skip the proxy** takes a list with commas between the hosts. An entry can be a host, a host with a port, all the hosts under a name such as `*.internal`, or a network range such as `10.0.0.0/8`.
 
 ## Docs
 
-A description in Markdown, saved with the request. The editor has a toolbar, and shows the text, the preview or both. A preview does not load pictures. A web link opens in your browser, and a `mailto:` link opens in your mail app.
+A description in Markdown, saved with the request. The editor has a toolbar, and shows the text, the preview or both with **Write**, **Preview** and **Split**. An empty description of a collection offers **Start from a template**. A preview does not load pictures. A web link opens in your browser, and a `mailto:` link opens in your mail app.
 
 ## Settings of a collection or a folder
 
@@ -201,7 +233,14 @@ Select a collection or a folder in the sidebar to open its page. What you set th
 - A value in **Vars** that a [script](./scripts#where-values-go) set is marked **This Mac only**, or **Secret** when it is kept as one. **Save to environment** beside it puts the value in the file of the collection or folder. A secret stays out of that file.
 - **Bulk edit** in **Vars** shows one variable on each line, as `name: value`. A line that starts with `#` is turned off. A secret shows as `***`, and it keeps its value unless you type over it.
 - The name of a folder in **Settings** follows the rules of the sidebar: it cannot be empty or the same as a folder beside it.
-- The paths and passphrases of client certificates stay on this computer.
+
+### Client certificates
+
+Each row of **Client Certificates** has a host and its files: a certificate with its key in PEM, or one PFX file. Pirap uses the first row that fits, and only for `https`. A certificate set on the request itself comes first.
+
+`*.pay.test` fits every host under `pay.test`, but not `pay.test` itself. You can add a port.
+
+The paths and passphrases of client certificates stay on this computer, so a teammate chooses the files again on theirs.
 
 ## Cookies
 
@@ -209,13 +248,15 @@ Pirap saves the cookies that servers send and sends them back to the same hosts.
 
 Select **Cookies** at the bottom of the window to see them by domain. You can add, edit and delete cookies there. **Undo** brings back each deletion, one at a time, until you close the window. To send a request without them, turn off **Use saved cookies** in its Settings tab.
 
+Pirap keeps up to 3,000 cookies, up to 180 for a domain, and each can be up to 4,096 bytes.
+
 ## Dev Tools
 
 Press <kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd>, or select **Dev Tools** at the bottom of the window.
 
-- **Console** shows what your scripts print with `console.log`. You can go from a message to its line when the script is in the request itself, not in its folder or collection.
-- **Network** lists the last 1,000 requests: the ones you send, and those from scripts, for OAuth 2.0 tokens and for GraphQL schemas. Package downloads are not in it. The details show the headers and the time of each part.
-- **Performance** shows the CPU and memory that Pirap itself uses.
+- **Console** shows what your scripts print with `console.log`. You can go from a message to its line when the script is in the request itself, not in its folder or collection. You can filter by **Log**, **Warning** and **Error**. Console keeps the last 5,000 messages.
+- **Network** lists the last 1,000 requests: the ones you send, and those from scripts, for OAuth 2.0 tokens and for GraphQL schemas. Package downloads are not in it. You can filter by **Error** and **Script**. The details show the headers and the time of each part, and **Open request** goes to the request.
+- **Performance** shows the CPU and memory that Pirap itself used in the last 60 seconds. It measures only while it is open.
 
 Secrets show as `***`. The lists are only in memory, so they are gone when you quit.
 

@@ -26,14 +26,23 @@ An NFT is a non-functional test: a set of pass or fail limits for one or more fl
 | Response size | Under 500 KB |
 | Basic security | Security headers are present, TLS is valid, and a call without a token gets `401` |
 
+How Pirap counts:
+
+- The time a step waits for a message is not part of the response time. The report shows it on its own.
+- An error is also a gRPC status that is not zero, a GraphQL response with `errors`, and a wait that ran out of time.
+- The TLS check covers every type of request that uses TLS. The checks for headers and `401` cover HTTP and GraphQL.
+- If the server cannot be reached, the NFT fails with an error rate of 100%, and the other checks are marked **Not checked**.
+- An expired certificate fails the TLS check only.
+
 ## Make one
 
 1. Open the NFTs menu and create a test.
 2. Choose one or more [flows](./flows).
-3. Set the limits and the number of rounds.
-4. Run it and read the results.
+3. Under **Criteria**, select **Add criterion** for each limit. It can apply to one step, to every step or to the whole flow.
+4. Set **Rounds per flow**.
+5. Run it and read the results.
 
-An NFT uses the flow itself, not a copy, so it always runs the latest version, including edits you have not saved. Flows run without an NFT too.
+An NFT uses the flow itself, not a copy, so it always runs the latest version, including edits you have not saved. The NFT itself is a [draft](./git#drafts) until you save it. Flows run without an NFT too.
 
 ## Export the results
 

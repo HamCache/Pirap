@@ -42,10 +42,14 @@ If a pre-request script fails or calls `pm.execution.skipRequest()`, the request
 | `pm.vault` | Read and set secrets in the [vault](#vault) |
 | `pm.visualizer` | Show the response as [a page of your own](#visualizer) |
 | `pm.require` | Load an [npm or JSR package](#packages) |
-| `lodash`, `moment`, `crypto-js`, `ajv`, `chai` | Bundled libraries |
+| `lodash`, `moment`, `crypto-js`, `ajv`, `chai` | Bundled libraries. `_` is lodash 3, as in Postman, and `require("lodash")` is lodash 4 |
 | `tests`, `postman.setEnvironmentVariable` | The older Postman style |
 
 `pm.sendRequest` uses your variables, the saved cookies and the proxy of the request. It does not use the request's Auth tab or client certificate.
+
+You can write `await` outside a function, and use `setTimeout`.
+
+Some parts of Postman are not in Pirap, such as `cheerio`, `tv4`, `xml2Json`, `Backbone`, `Buffer`, `crypto.subtle` and `pm.request.auth`.
 
 `setNextRequest` does nothing when you send one request. It is for [flows](./flows), which are planned for version `0.5.0`.
 
@@ -77,6 +81,7 @@ The page runs in a view of its own, with no access to your files, variables or s
 - Pirap asks about at most three hosts in a row. The page then shows without the others, and **Choose again** asks about the next ones.
 - **Stop allowing** takes a yes back.
 - Pirap asks again when the template changes.
+- A page can hold up to 10 MB.
 
 ## Packages
 
@@ -88,7 +93,7 @@ const { z } = pm.require("npm:zod@4.1.0");
 - Pirap first asks the registry for the versions and sizes. Then it shows the size and what else the package brings in, and downloads nothing until you agree. All packages together can use up to 50 MB.
 - `packages.lock.yaml` in the workspace records each version and its checksum. It is in git, so your team runs the same code. If a download does not match the checksum, Pirap deletes it.
 - A package runs in the same sandbox as your script. One that needs files or Node.js modules stops with a message.
-- Packages from a Postman team library (`@team/name`) cannot be downloaded. Copy their code into the script instead.
+- Packages from a Postman team library (`@team/name`) cannot be downloaded. Copy their code into the script instead. From version `0.4.0`, you will paste the code once, and Pirap will keep it in the workspace as a file that your team gets through git.
 
 ## Order
 
@@ -96,7 +101,7 @@ Collection scripts run first, then folder scripts from the outside in, then the 
 
 ## Autocomplete and snippets
 
-The editor suggests `pm` commands as you type, and your variables after <code v-pre>{{</code>. **Insert snippet** adds common code to the end of the script, such as a status or response time check.
+The editor suggests `pm` commands as you type, and your variables after <code v-pre>{{</code>. **Insert snippet** adds common code to the end of the script, such as a status or response time check. <kbd>⌘</kbd><kbd>F</kbd> finds text in a script.
 
 ## Where values go
 

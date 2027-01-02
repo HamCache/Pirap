@@ -3,6 +3,12 @@ import { withBase } from "vitepress";
 
 const items = [
   {
+    title: "Mock servers",
+    text: "Let your app call a server on your Mac that answers with the responses you choose. Version 0.4.0.",
+    link: "/guide/mock-servers",
+    icon: "M4 4h16v6H4zM7 7h.01M10 7h4M4 14h7M4 14v6h7M20 17h-7M16 14l-3 3 3 3",
+  },
+  {
     title: "Flows",
     text: "Connect requests on a canvas and pass a login token from one step to the next. Version 0.5.0.",
     link: "/guide/flows",

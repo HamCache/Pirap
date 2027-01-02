@@ -31,7 +31,7 @@ A load test sends one saved request many times, following a plan. The words are 
 | `ramping-arrival-rate` | A start rate that follows stages |
 | `externally-controlled` | The number of VUs you set by hand while it runs |
 
-A VU is a virtual user: one worker that sends the request, waits and repeats. A run uses the plan on the screen, including edits you have not saved.
+A VU is a virtual user: one worker that sends the request, waits and repeats. A run uses the plan on the screen, including edits you have not saved. The plan is a [draft](./git#drafts) until you save it.
 
 Select **Start test** to begin and **Stop** to end early. `sleep` sets a pause after each iteration, and you can turn `pm` scripts off to send more requests.
 
@@ -43,13 +43,28 @@ A threshold is a limit for the whole run, such as `p(95)<300`. With `abortOnFail
 
 With `externally-controlled`, a slider changes the number of VUs during the run, up to `maxVUs`, and a button pauses and resumes it.
 
+## Read the results
+
+The charts change every second while the test runs. **View as table** shows the same numbers as text.
+
+A test ends in one of four ways:
+
+| Result | When |
+| --- | --- |
+| Passed | It finished and every threshold held |
+| Failed | It finished and a threshold did not hold |
+| Stopped by a limit | A threshold with `abortOnFail` ended it. This counts as failed |
+| Stopped by you | It has no verdict |
+
+The requests of a load test are not in [Dev Tools](./requests#dev-tools).
+
 ## Export the results
 
 When a run has ended or stopped, select **Export**, then **Results as HTML**. You can export an older run from [History](./history) too.
 
 Choose where to save it. The report is one HTML file that opens in any browser without a network, and you can print it or save it as a PDF.
 
-- **In the report:** the result, thresholds, charts, response times, response counts, checks and the plan. It also names the environment, the git branch and commit, and the versions of Pirap and macOS with the number of CPU cores.
+- **In the report:** the result, thresholds, charts, response times, response counts, checks, the plan and the URL of the request. It also names the environment, the git branch and commit, and the versions of Pirap and macOS with the number of CPU cores.
 - **Left out:** the request's headers and body, the name of your computer and your user name.
 - **Hidden:** a secret, or a value that looks like a credential, shows as `***` anywhere in the report.
 
@@ -57,7 +72,7 @@ A run that you stop yourself is marked as stopped, not as passed or failed.
 
 ## k6 scripts
 
-**Import** reads a k6 script and turns it into a load test. Pirap reads its `options` and one round of its code, without sending anything:
+**Import** reads a k6 script and turns it into a load test. Pirap reads its `options` and runs one round of its code in a sandbox. The script sends no request and reads no file:
 
 - Scenarios, stages, thresholds, `check` and `sleep` go into the plan. Each scenario becomes its own load test.
 - The HTTP calls become requests in a collection. A load test uses one request, so if there are several, you choose which one.

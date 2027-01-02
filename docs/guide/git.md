@@ -20,9 +20,10 @@ Select the branch name at the bottom left of the app. A window opens with every 
 
 <Shot name="branches" alt="The branch window: three branches with their draft counts beside a git graph, a button to open the folder in VS Code, and a button to switch to the selected branch" caption="The branch window with another branch selected, with sample data." />
 
+- **Search branches** finds a branch by name.
 - Choosing a branch highlights its line in the graph. It does not switch to it.
 - **Switch to this branch** runs `git switch`. It switches the whole repository, not only the workspace.
-- **Open in VS Code** opens the workspace folder in the editor.
+- **Open in VS Code** opens the workspace folder in VS Code. Pirap says so when it does not find VS Code on this Mac.
 - When files are not committed, a line above the graph counts them and opens the [Git menu](./commit).
 - The graph loads 200 commits at a time as you scroll.
 
@@ -57,6 +58,7 @@ A draft is an edit you have not saved. It belongs to the branch where you starte
 - Switching branch puts the old branch's drafts aside and brings back those of the new one.
 - Drafts are in `pirap/drafts/`, in one folder for each branch. Git ignores them.
 - A draft follows the branch's name. If you rename a branch, its drafts stay under the old name. They return when a branch has that name again.
+- If Pirap cannot write your drafts, for example because the disk is full, it asks before it quits or opens another workspace. Choose **Stay** to keep them.
 
 ## When a file changes somewhere else
 

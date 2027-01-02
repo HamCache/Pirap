@@ -158,6 +158,18 @@ Executors, stages and thresholds will keep their k6 names, and you will be able 
 
 </section>
 
+<section aria-labelledby="ai">
+
+<SectionHead id="ai" title="Planned for 0.8.0: say what you want">
+An AI program you already have, such as Claude Code, will write requests, send them and build flows in Pirap. At first it will ask before it sends or changes something, and Pirap's tools will never show it a secret. It stays off until you choose it.
+</SectionHead>
+
+<Shot name="ai" alt="The AI panel beside a request: the steps it did, and a card that asks before it sends POST /orders/1043/cancel to localhost:3000" caption="Design draft of the AI panel." />
+
+[AI in the app](/guide/ai) has the details. Through [MCP](/guide/mcp), planned for 0.7.0, you will also use Pirap from your own AI program.
+
+</section>
+
 <section aria-labelledby="also">
 
 <SectionHead id="also" title="Also planned" />
