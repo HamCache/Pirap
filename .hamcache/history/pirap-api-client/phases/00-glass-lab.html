@@ -387,9 +387,9 @@ document.addEventListener('DOMContentLoaded', () => {
   <p class="lead">รู้ก่อนลงแรงสร้างทั้งแอปว่า Wails ให้หน้าต่างกระจก ช่องเขียน script และผืนงาน Flow ตามแบบร่างได้ โดยใช้ทรัพยากรเครื่องเท่าไร</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
   <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/00-glass-lab.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
-  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/8</b></p>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/9</b></p>
   <div class="frame">
-    <div><b>Goal</b><span>รู้แน่ว่า Wails v3 กับ React ทำกระจก ช่องเขียนโค้ด ผืนงาน Flow และการกันหน้าแปลกปลอมตามแผนได้ และใช้ทรัพยากรเครื่องน้อยพอที่เจ้าของจะรับ</span></div>
+    <div><b>Goal</b><span>รู้แน่ว่า Wails v3 กับ React ทำกระจก ช่องเขียนโค้ด ผืนงาน Flow ข้อความที่ทยอยมา และการกันหน้าแปลกปลอมตามแผนได้ และใช้ทรัพยากรเครื่องน้อยพอที่เจ้าของจะรับ</span></div>
     <div><b>Smallest change</b><span>โปรแกรมทดลองใน prototype/wails-lab ที่ทิ้งได้ ไม่ใช่โค้ดของแอป</span></div>
     <div><b>Done check</b><span>หน้าต่างทดลองแสดงกระจก autocomplete และผืนงานได้ลื่นตามเกณฑ์ หน้าแปลกปลอมเรียกโค้ด Go ไม่ได้ ตัวเลขดิสก์ เวลา build และหน่วยความจำไม่เกินเพดาน และผู้ใช้ดูแล้วรับ</span></div>
   </div>
@@ -453,10 +453,11 @@ document.addEventListener('DOMContentLoaded', () => {
     <tbody>
       <tr><td>1</td><td>ติดตั้ง CLI ของ Wails v3 และตั้ง CI ที่ build ตัวทดลองบน macOS, Windows และ Ubuntu แล้วสร้างหน้าต่าง React + TypeScript ที่มีชั้นกระจกและไล่สีตามร่าง ลองทั้งเบลอของหน้าต่างและ Liquid Glass</td><td>ไม่มี</td><td><code>prototype/wails-lab/</code></td><td>เห็นพื้นหลังเบลอผ่านแถบข้างทั้งสว่างและมืด</td><td><span class="badge">todo</span></td></tr>
       <tr><td>2</td><td>ช่องเขียน JavaScript ที่ขึ้น autocomplete ของ <code>pm.</code> และพิมพ์ไทยได้ ใช้ Monaco ตาม <a href="../plan.html#q954">Q954</a> โดยไฟล์ทั้งหมดอยู่ในแอป</td><td>1</td><td><code>prototype/wails-lab/</code></td><td>พิมพ์ <code>pm.res</code> แล้วขึ้นรายการ เลือกด้วยคีย์บอร์ดได้ และบันทึกหน่วยความจำก่อนกับหลังเปิดช่องเขียน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>3</td><td>วัดความลื่น ดิสก์ เวลา build และหน่วยความจำ เทียบภาพกับร่าง แล้วเขียนผลตัดสินในหน้านี้ ถ้าไม่ผ่านให้กลับมาถามผู้ใช้</td><td>1, 2, 4, 5, 6</td><td><code>prototype/wails-lab/</code></td><td>มีผลตัดสินพร้อมตัวเลขและภาพ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>วัดความลื่น ดิสก์ เวลา build และหน่วยความจำ เทียบภาพกับร่าง แล้วเขียนผลตัดสินในหน้านี้ ถ้าไม่ผ่านให้กลับมาถามผู้ใช้</td><td>1, 2, 4, 5, 6, 7</td><td><code>prototype/wails-lab/</code></td><td>มีผลตัดสินพร้อมตัวเลขและภาพ</td><td><span class="badge">todo</span></td></tr>
       <tr><td>4</td><td>ผืนงานลากต่อกล่อง 60 กล่อง ต่อเส้น ซูม และกรอบวนซ้ำ ลอง React Flow ก่อน (เสนอ)</td><td>1</td><td><code>prototype/wails-lab/</code></td><td>ลากกล่องและต่อเส้นได้จริงทั้งสองธีม ทุกระดับซูม</td><td><span class="badge">todo</span></td></tr>
       <tr><td>5</td><td>webview แยกสำหรับ <code>pm.visualizer</code> ที่ไม่มี network ไม่อ่านไฟล์ และเรียกโค้ด Go ไม่ได้ ถ้าทำไม่ได้ให้เขียนทางสำรองแล้วกลับมาถามผู้ใช้</td><td>1</td><td><code>prototype/wails-lab/</code></td><td>หน้าแสดง HTML ที่ส่งให้ และทุกช่องทางออกถูกปิด</td><td><span class="badge">todo</span></td></tr>
       <tr><td>6</td><td>ตัวรัน script ใน process แยก เทียบ Sobek กับ QuickJS ใน wazero (เสนอ): วนไม่จบ regex ที่ค้าง ใช้หน่วยความจำไม่หยุด, <code>async</code> และ <code>require</code></td><td>ไม่มี</td><td><code>prototype/wails-lab/</code></td><td>หยุด script ที่วนไม่จบและ regex ที่ค้างได้ใน 1 วินาที โดยปิดทั้ง process เมื่อสั่งหยุดไม่ได้ และแอปหลักไม่ล้มเมื่อ script ใช้หน่วยความจำเกิน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>ทางของแผง AI ในช่วง 8 ตาม Q428: หน้าจอใช้ AI SDK ส่งคำขอผ่านช่อง fetch ของมันไปที่โค้ด Go ซึ่งส่งต่อไป server จำลอง แล้วทยอยคำตอบกลับด้วย event ของ Wails ถ้าทยอยไม่ได้บนระบบใดให้เขียนทางสำรองแล้วกลับมาถามผู้ใช้</td><td>1</td><td><code>prototype/wails-lab/</code></td><td>ข้อความทยอยขึ้นทีละชิ้น เรียกเครื่องมือได้หนึ่งครั้ง และกดหยุดแล้วคำขอถูกยกเลิก</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>
@@ -464,7 +465,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="tests">
   <h2 id="tests-title">การทดสอบ</h2>
-  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/8</b></p>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/9</b></p>
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
@@ -476,7 +477,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr data-gate="T5" data-status="todo"><td>T5</td><td>หน้าแปลกปลอมออก network อ่านไฟล์ และเรียกโค้ด Go ไม่ได้</td><td>script</td><td><code>cd prototype/wails-lab &amp;&amp; ./probe.sh</code> เปิดหน้าเดียวกันสองรอบ รอบที่ไม่กันต้องหลุดครบทุกช่องทางที่ลอง รวมการสั่งคลิกลิงก์, <code>/wails/runtime</code> และ iframe ซ้อน รอบที่กันต้องไม่หลุดเลย</td><td>HTML แสดงผล server ไม่ได้รับคำขอ ไม่มีไฟล์ใดถูกอ่าน และไม่มี method ของ Go ถูกเรียก</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T6" data-status="todo"><td>T6</td><td>ใช้ทรัพยากรเครื่องไม่เกินเพดาน</td><td>script</td><td><code>cd prototype/wails-lab &amp;&amp; ./bench.sh resources</code> วัดขนาดโฟลเดอร์ เวลา build ครั้งแรกและหลังแก้หนึ่งไฟล์ ขนาดแอป และหน่วยความจำรวม process ของ WebKit หรือ WebView2 ออกด้วย exit ที่ไม่ใช่ 0 เมื่อเกิน</td><td>ทุกค่าไม่เกินเพดานในการตัดสินใจ และผู้ใช้เห็นตัวเลขแล้ว</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T7" data-status="todo"><td>T7</td><td>ตัวรัน script หยุดได้และไม่ทำแอปล้ม</td><td>integration</td><td><code>cd prototype/wails-lab &amp;&amp; go test ./script -run TestLimits</code> กับทั้งสองตัวเลือก</td><td>script ที่วนไม่จบและ regex ที่ค้างหยุดใน 1 วินาที script ที่ใช้หน่วยความจำเกินถูกปิดโดยแอปหลักยังทำงาน และมีบันทึกว่าเลือกตัวใด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ตัวทดลอง build และเปิดได้บน Windows และ Linux</td><td>end-to-end</td><td>บน runner ของ Windows และ Ubuntu 24.04: build, ติดตั้ง, เปิดจนหน้าต่างขึ้นแล้วเก็บภาพ และรัน T2, T5 กับ T7</td><td>build ผ่านครบสามระบบ และมีภาพหน้าต่างหรือสาเหตุที่เปิดไม่ได้ของทั้งสองระบบ ข้อที่ไม่ผ่านบน Windows หรือ Linux จดเป็นปัญหาที่รู้แล้วตาม <a href="../plan.html#q953">Q953</a> และไม่กั้นช่วง 1</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ตัวทดลอง build และเปิดได้บน Windows และ Linux</td><td>end-to-end</td><td>บน runner ของ Windows และ Ubuntu 24.04: build, ติดตั้ง, เปิดจนหน้าต่างขึ้นแล้วเก็บภาพ และรัน T2, T5, T7 กับ T9</td><td>build ผ่านครบสามระบบ และมีภาพหน้าต่างหรือสาเหตุที่เปิดไม่ได้ของทั้งสองระบบ ข้อที่ไม่ผ่านบน Windows หรือ Linux จดเป็นปัญหาที่รู้แล้วตาม <a href="../plan.html#q953">Q953</a> และไม่กั้นช่วง 1</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>คำตอบของ AI ทยอยจาก Go ถึงหน้าจอได้ และ key ไม่ถึงหน้าจอ</td><td>integration</td><td><code>cd prototype/wails-lab &amp;&amp; ./probe.sh stream</code> กับ server จำลองที่ส่ง 200 ชิ้น ชิ้นละ 20 ms, ค้างกลางทาง และรอให้เรียกเครื่องมือ แล้วค้นค่า key ในหน้าจอและบันทึกขนาดไฟล์ที่ AI SDK เพิ่ม</td><td>ชิ้นแรกถึงใน 200 ms และครบตามลำดับบน macOS, กดหยุดแล้ว server เห็นการยกเลิกใน 1 วินาที, ไม่พบ key ในหน้าจอ และมีผลของ Windows กับ Linux บันทึกไว้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>
   </div>

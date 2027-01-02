@@ -360,7 +360,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="03-import-export.html" aria-current="page"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions">การตัดสินใจ <span class="count">1</span></a>
+    <a href="#decisions">การตัดสินใจ</a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -386,7 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2>ภาพรวม</h2>
   <p class="lead">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และสร้าง Request ได้ 7 ประเภท: HTTP, gRPC, cURL, GraphQL, WebSocket, SSE และ Kafka พร้อม webhook จาก axum-autodoc</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/03-import-export.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 1 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/03-import-export.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
   <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/18</b></p>
   <div class="frame">
     <div><b>Goal</b><span>เอกสาร API ทุกรูปแบบที่ตกลงกันเข้าและออกได้โดยไม่มีข้อมูลหายเงียบ และใช้ Request ได้ครบ 7 ประเภท</span></div>
@@ -397,78 +397,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
-  <div class="waiting">
-    <h3>รอคุณตัดสิน · 1 เรื่อง</h3>
-    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 1 เรื่องในงาน "ช่วง 3: Import, export และ realtime" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
-
-1. ร่างหน้า import, export กับเอกสาร และ webhook ใช้แบบนี้ได้ไหม
-   เลือกไว้: สร้างตามร่างทั้งสามไปก่อน (Q193, Q194, Q195) และแก้ตามที่คุณบอก
-   เพราะ: แผนให้คุณดูร่างก่อนสร้าง แต่คุณเคยสั่งให้ทำช่วง 1 ถึง 6 ต่อเนื่องโดยไม่ต้องหยุดรอ งานส่วนที่ไม่เกี่ยวกับหน้าจอจึงเดินต่อก่อน และหน้าจอสร้างท้ายสุด
-
-หน้างาน: .hamcache/history/pirap-api-client/phases/03-import-export.html
-อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
-
-กรอบของงานเดิม:
-- Goal: เอกสาร API ทุกรูปแบบที่ตกลงกันเข้าและออกได้โดยไม่มีข้อมูลหายเงียบ และใช้ Request ได้ครบ 7 ประเภท
-- Smallest change: ตัวแปลงหนึ่งตัวต่อหนึ่งรูปแบบ, รายงานการแปลง, ช่องเลือกประเภท Request, ตัวเชื่อม SSE, WebSocket, gRPC และ Kafka
-- Done check: เอกสารจาก axum-autodoc รุ่น 3.0, 3.1 และ 3.2 import แล้วยิงได้จริงทั้ง HTTP, SSE และ WebSocket และเรียก gRPC กับส่งและอ่าน Kafka จาก server จริงได้
-
-ส่วนที่งานนี้แตะ:
-- ตัวกลางของการแปลงและรายงานส่วนที่แปลงไม่ได้ พร้อม OpenAPI 3.0, 3.1, 3.2 และ Swagger 2.0: packages/codec/openapi
-- Postman v2.0, v2.1, v3 และ environment, Insomnia v4 และ v5 (ทำขนานกับข้อ 3 ได้) รหัสที่พบย้ายไป *.secret และบอกในรายงาน ชื่อ package แบบ @team/ชื่อ ที่ดึงไม่ได้เข้ารายงานด้วย AWS Signature, NTLM, Hawk และ OAuth 1.0 แปลงเข้าช่อง Auth ของช่วง 2 แล้วใช้ได้เลย รวม request แบบ gRPC และ WebSocket ที่ไฟล์เก็บได้ ตาม Q181: packages/codec/postman, packages/codec/insomnia
-- Bruno/OpenCollection รวม environment, HAR และ cURL รหัสที่พบย้ายไป *.secret และบอกในรายงานเหมือนข้อ 2 รวมตัวอ่านคำสั่ง cURL ที่ช่อง URL และประเภท cURL ใช้ร่วมกันตาม Q162 บอกบรรทัดที่ผิดและ option ที่ใช้ไม่ได้ ไม่รันคำสั่งและไม่เปิดไฟล์ที่คำสั่งอ้างถึง รวม request แบบ gRPC และ WebSocket ที่ไฟล์เก็บได้ ตาม Q181: packages/codec/bruno, packages/codec/har, packages/codec/curl
-- SSE และ WebSocket ตามร่าง request-types กับรายการข้อความกลางของ Q165 ที่ gRPC และ Kafka ใช้ต่อ ร่างหน้า import และการยิงตัวอย่าง webhook ให้ผู้ใช้ดูก่อน แล้วสร้างจริง ปุ่มหยุดของ SSE เก็บ event ที่ได้มาแล้วไว้ ข้อความ WebSocket ที่บันทึกไว้และ header ใช้กติกาค่าลับตาม Q179: drafts/, packages/net, packages/ui
-- script ที่ import มาไม่รันจนกว่าผู้ใช้จะเชื่อถือ จำด้วย hash ของ script นอก workspace และถามใหม่เมื่อ script เปลี่ยน: packages/application, packages/store, packages/ui
-- หน้า export ของ Collection และ workspace: เลือกรูปแบบ, ดูรายงานก่อนเขียนไฟล์ และถามเรื่องค่าลับ ซึ่งรวมค่าที่คล้ายรหัสที่บันทึกตามเดิมไว้ตาม Q79 พร้อม tasks/verify-exports.sh ที่ด่าน T3 ใช้ ร่างให้ผู้ใช้ดูก่อนสร้าง รายงานบอกทีละ request ว่าประเภทใดเก็บในรูปแบบนั้นไม่ได้ ตาม Q181: packages/ui, packages/application
-- ออกรุ่น 0.3.0 และเอกสารของช่วงนี้: เลขรุ่น, CHANGELOG, ตัวติดตั้งของสามระบบ และภาพจากแอปจริง · เขียน import-export.md กับ realtime.md ให้ครบ เพิ่มหน้า gRPC และ Kafka และเอาป้าย planned ออก · เทียบ requests.md, environments.md, axum-autodoc.md, workspace.md, history.md, glossary.md, request-problems.md, keyboard.md, versions.md, architecture.md, docs/index.md และ README ทั้งสองภาษา กับแอปที่ build จริง แล้วแก้ให้ตรง · ไม่แก้หน้าของช่วงหลัง เว้นแต่ช่วงนี้สร้างต่างจากที่เขียนไว้ · ถ่ายภาพของเว็บใหม่ทั้งชุด: build/config.yml, CHANGELOG.md, docs/
-- ปุ่มแชร์และสร้างเอกสารในหน้า Collection ตาม Q102 และ Q117: เปิดหน้า export ของ Collection นั้น และสร้าง HTML ไฟล์เดียวพร้อมหน้าต่างเลือกชุด Environment ที่จะใส่ค่า ค่าลับกับค่าที่คล้ายรหัสเป็น *** ทุกที่ตาม Q79 และไม่ใส่ script ร่างหน้าต่างและไฟล์ที่ได้ให้ผู้ใช้ดูก่อนสร้าง: packages/codec, packages/application, packages/ui, drafts/
-- ค่าตั้งของ Collection กับโฟลเดอร์ใน import และ export: ของ Bruno เข้าช่องเดียวกันในหน้า Collection (Headers, Vars, Auth, Script, Tests ต่อท้าย Post-response, Presets, Proxy, Client Certificates, เอกสาร และเวอร์ชัน) Environment ของ Collection เป็น Environment ส่วนกลางชุดใหม่ที่จำชื่อเดิมไว้ตาม Q113 และ Q117 และหน้า export จากข้อ 6 ให้เลือก Environment ที่จะใส่ในไฟล์ของ Bruno ซึ่งต้องเพิ่มในแบบร่างให้ผู้ใช้ดูก่อนสร้าง ส่วนของ Postman, collection variables เข้า Vars, environment เข้า Environment และ globals เข้า global ส่วนที่รูปแบบปลายทางเก็บไม่ได้ เช่น Protobuf เข้ารายงาน และช่องของ SSE กับ WebSocket ใช้การ์ดสามช่องจากช่วง 2: packages/codec, packages/application, packages/ui
-- แท็บ Terminal ใน Dev Tools ตาม Q123, Q132 และ Q133: ลองก่อนว่า xterm.js (เสนอ) ใน WebView กับ go-pty (เสนอ) ฝั่ง Go แสดงผลได้ลื่น พิมพ์ไทยได้ และโปรแกรมเต็มจออย่าง vim ใช้ได้บน macOS ถ้าไม่ผ่านให้หยุดและถามผู้ใช้ ส่วน Windows กับ Linux ให้ test บน runner เปิด shell ได้ แล้วสร้าง adapter packages/terminal ที่ทำตาม port ของชั้น application, เลือกและคัดลอกข้อความ, วาง, เลื่อนย้อน, หลาย session พร้อมรายการด้านขวา, เปิด เลือก และปิดทีละ session และคำถามก่อนปิดตอนมีคำสั่งรัน ทำขนานกับข้อ 1 ได้: packages/terminal, packages/application, packages/pirap, packages/ui, e2e
-- SSE, WebSocket, gRPC, Kafka และ webhook ที่พิราบยิง ขึ้นใน Network ของ Dev Tools ตาม Q121 หนึ่งแถวต่อการเชื่อมต่อ บอกจำนวนข้อความกับเวลาที่เปิด แต่ไม่เก็บข้อความ: packages/application, packages/net, packages/ui
-- ประเภทของ Request ตาม Q160, Q161, Q163 และ Q166: ชนิดใน domain กับไฟล์, เมนู "ใหม่", ช่องประเภทหน้า URL, การเปลี่ยนประเภทพร้อมเลิกทำ, ป้ายสีเทาใน tree กับ tab และหน้าของ cURL กับ GraphQL โดยย้าย GraphQL ออกจากแท็บ Body ไฟล์เดิมเปิดได้และไม่ถูกเขียนใหม่จนกว่าผู้ใช้จะบันทึก GraphQL ยังมี method กับแท็บ Params ตาม Q182 และปรับร่าง request.html (เอา GraphQL ออกจาก Body, ป้ายสีเทา) กับ collection.html (ประเภทใน Presets) ให้ตรง รหัสในคำสั่ง cURL ใช้กติกาตาม Q179: packages/domain, packages/application, packages/store, packages/ui
-- gRPC ตาม Q167: เลือกและตรวจ licence ของ package สำหรับ gRPC ก่อน แล้วทำ reflection, ไฟล์ .proto กับ descriptor set, unary และ stream ทั้งสามแบบ, metadata, trailers, TLS, Auth และการหยุด ค่าลับตาม Q179 และรายละเอียดตาม Q182: packages/net, packages/application, packages/ui
-- Kafka ตาม Q164: ลองไลบรารี Kafka กับ broker จริงและตรวจ licence, ขนาดตัวติดตั้งกับการ build ทุกระบบและทุกชิปก่อน ถ้าไม่ผ่านให้หยุดและถามผู้ใช้ แล้วทำส่ง, อ่านโดยไม่เข้า consumer group, จุดเริ่มอ่าน, หยุดเมื่อครบจำนวน, SASL และ TLS ค่าลับตาม Q179 และไม่สร้าง topic ตาม Q182 broker ของ test เป็น Kafka แบบล็อกรุ่นที่รันด้วย Java เพราะ runner ของ macOS ไม่มี Docker: packages/net, packages/application, packages/ui
-- ชนิดของ Request ใน domain และในไฟล์ตาม Q160: ช่องของแต่ละประเภท, การอ่านไฟล์เดิมแบบ graphql เป็นประเภท GraphQL, และ Auth ที่ไม่รู้จักถือเป็นค่าลับทั้งหมดตาม Q179: packages/domain, packages/store
-- script กับ History ของประเภทใหม่ตาม Q178 และ Q180: เวลาที่ script รัน, pm.response ของแต่ละประเภท, pm.response.messages และรายการ History หนึ่งรายการต่อการเชื่อมต่อ: packages/script, packages/application, packages/store, packages/ui
-- ปุ่มคีย์ลัดในแถบล่างและหน้าต่างคีย์ลัดตาม Q187, Q188 และ Q189: รวมคีย์ทั้งหมดไว้ในตารางเดียวที่ทั้งการผูกคีย์และรายการใช้, ค้นหา, ⌘/ และรายการในเมนู Help: packages/ui
-- แถว Global ในเมนู Environment ตาม Q207: อยู่บนสุดเสมอ ใช้ตารางเดียวกับ Environment รวมค่าลับ ค่าที่ script ตั้งไว้ในเครื่อง และร่าง ลบหรือเปลี่ยนชื่อไม่ได้: packages/ui, packages/application, packages/store
-
-การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
-- T1 เอกสารของ axum-autodoc สามรุ่นยิงได้จริง: go test ./e2e/... -run TestAxumAutodoc (todo)
-- T2 ไม่มีข้อมูลหายเงียบ และรหัสในไฟล์ import ไม่เข้า git: go test ./packages/codec/... -run TestRoundTrip และ go test ./e2e/... -run TestSecretLeak กับ Bearer, Basic, API key และ cookie ในไฟล์ Postman, Insomnia, Bruno, HAR และ cURL กับรหัสใน script และ Docs รวม AWS Signature, NTLM, Hawk, client secret ของ OAuth2, รหัสผ่าน proxy และ passphrase ของ certificate กับไฟล์ที่นำเข้าได้อย่างเดียว: Swagger 2.0, Postman v2.0 กับ v3 และ Insomnia v4 และมี request อย่างน้อยหนึ่งรายการของทุกประเภท (todo)
-- T3 โปรแกรมต้นทางเปิดไฟล์ที่พิราบ export ได้: ./tasks/verify-exports.sh รันไฟล์ Postman ด้วย Newman, Insomnia ด้วย inso, Bruno ด้วย bru และตรวจ OpenAPI ด้วย redocly เรียกทั้งสี่ตัวผ่าน npx แบบล็อกรุ่น (todo)
-- T4 ไฟล์อันตรายทำให้แอปค้างหรือเขียนนอก workspace ไม่ได้: go test ./packages/codec/... -run TestHostile กับ $ref วนกลับ, $ref ไปไฟล์ในเครื่องและ URL ภายนอก, YAML ที่ขยายตัว, ชื่อที่มี ../, ช่องไฟล์แนบที่ชี้ไฟล์ในเครื่อง และไฟล์ 100 MB (todo)
-- T5 ของเดิมไม่พัง หน้าจอใช้ได้ และผ่านผู้ตรวจอิสระ: ./tasks/check.sh, เปิดหน้า import, webhook, ทุกสถานะในร่าง request-types และส่วนที่ช่วง 1 กับ 2 ยกเว้นไว้ เทียบกับร่าง, hamcache:review และ comments.py --check (todo)
-- T6 script จากไฟล์ import รันได้เมื่อผู้ใช้เชื่อถือเท่านั้น: go test ./e2e/... -run TestScriptTrust import, ส่ง, เชื่อถือ, ส่ง แล้วแก้ script และส่งอีกครั้ง (todo)
-- T7 หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่นใหม่ดาวน์โหลดแล้วเปิดได้: ./tasks/release-check.sh 0.3.0 และ ./tasks/package.sh 0.3.0 บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง (todo)
-- T8 แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง): ./tasks/perf.sh ค่าของช่วงก่อนทั้งหมด และเพิ่ม: import OpenAPI 1,000 operation, export กลับ และรับ SSE, WebSocket, gRPC stream กับ Kafka อย่างละ 1,000 ข้อความต่อวินาที โดยใช้ตัวส่งข้อความจำลองใน process แทน broker จริง เพื่อไม่ให้มีโปรแกรมอื่นกินเครื่องระหว่างวัด และข้อความขนาด 1 MB จำนวน 200 ข้อความ (todo)
-- T9 ค่าตั้งของ Collection, Vars และ Environment ไม่หายเงียบตอน import และ export: go test ./packages/codec/... -run TestCollectionRoundTrip กับ Collection ของ Bruno ที่ตั้งครบทุกแท็บ และ Postman ที่มี collection variables, environment กับ globals แล้ว export กลับทุกรูปแบบ จากนั้น go test ./e2e/... -run TestCollectionImport นำ Collection ของ Bruno ที่มี dev กับ staging, รหัสผ่าน proxy, passphrase และ request ชื่อ certificates เข้า workspace ที่มี dev กับ Orders dev ที่ผู้ใช้ตั้งเองอยู่แล้ว แล้ว export เป็น Bruno สองรอบ คือเลือกเฉพาะชุดที่ import มา และเลือก dev, Orders dev กับ Orders dev 2 พร้อมกัน และ bun run --filter @pirap/ui test variable_edit กับช่องของ SSE และ WebSocket (todo)
-- T10 เอกสารที่สร้างเปิดได้โดยไม่มีอินเทอร์เน็ต ครบทุก request และไม่มีค่าลับ: go test ./e2e/... -run TestCollectionDocs สร้างจาก Collection ที่มีค่าลับใน header, body, URL และตัวแปร ค่าที่บันทึกตามเดิม รหัสใน Docs กับ script ค่าใน *.local, certificate และชื่อกับ Markdown ที่มีแท็ก script เลือก Environment ศูนย์ หนึ่ง และสองชุด แล้วเปิดในเบราว์เซอร์ที่ตัด network และค้นไฟล์ด้วยค่าเดิม แบบ base64 และแบบ URL-encoded (todo)
-- T11 การเชื่อมต่อแบบ realtime ขึ้นใน Network: go test ./e2e/... -run TestDevToolsLog กับ SSE, WebSocket, gRPC, Kafka และ webhook ที่มีค่าลับใน URL, header, metadata และ SASL (todo)
-- T12 Terminal ใช้งานจริงได้ ไม่รั่วค่าของพิราบ และไม่ทิ้ง process ไว้: go test ./e2e/... -run TestTerminal เปิด shell ใน workspace ที่มีค่าลับ รัน env, pwd, git switch, โปรแกรมที่พิมพ์ 100,000 บรรทัด, พิมพ์ภาษาไทย, ส่งลำดับอักขระที่ขอเขียน clipboard กับเปิดลิงก์, เปิด vim แล้วแก้ไฟล์และปรับขนาด (บน Windows รันใน PowerShell ด้วยคำสั่งที่ได้ผลเดียวกัน และใช้ vim ที่มากับ Git for Windows), exit, สลับไปมาขณะ 10 session พิมพ์ข้อความ, ปิดแอป ปิดหน้าต่าง เปลี่ยน workspace และ kill แอปขณะคำสั่งรันใน 3 session แล้ว bun run --filter @pirap/ui test terminal_tab ใช้ Terminal จำลอง ปรับขนาดแผง, เลือก คัดลอก วาง, เปิดจนครบ 10 session, สลับไปมา, ปิด session ที่ว่าง ที่จบแล้ว ที่มีคำสั่งรัน และตัวสุดท้าย ด้วยเมาส์และคีย์บอร์ด, ปิดแผง และตอบคำถามก่อนปิดทั้งสองทาง จากนั้น ./tasks/perf.sh เปิด 10 session ที่ข้อความเต็มและกว้าง 150 ตัวอักษร (todo)
-- T13 เลือกและเปลี่ยนประเภทได้โดยงานไม่หาย และไฟล์จาก phase 2 ยังใช้ได้: bun run --filter @pirap/ui test request_types สร้างทั้ง 7 ประเภทจากเมนูด้วยเมาส์และคีย์บอร์ด เปลี่ยนประเภทแล้วเลิกทำ เปลี่ยนแล้วบันทึก วาง cURL ที่ได้ HTTP, GraphQL, SSE และ WebSocket ที่เครื่องหมายคำพูดไม่ปิด และที่อ้างถึงไฟล์ แล้วเปิด request แบบ graphql ที่บันทึกด้วยรุ่น 0.2.0 รวมไฟล์ graphql ที่ใช้ GET และมี query params และ cURL ที่มี token ใน header กับรหัสใน URL แล้วปล่อยเป็นร่างและบันทึก (todo)
-- T14 เรียก gRPC ได้ทุกแบบและบอกข้อผิดพลาดถูก: go test ./e2e/... -run TestGrpc กับ server ที่เปิดและปิด reflection: unary, server stream, client stream, สองทาง, หยุดกลาง stream, ตอบ NOT_FOUND, TLS ที่ใบรับรองไม่ถูกต้อง, server ที่ไม่ได้เปิด และไฟล์ .proto ที่ import ไฟล์อื่น และ server ที่มีแต่ reflection v1alpha กับ token ใน Auth และใน metadata แล้วบันทึก แก้ค้างเป็นร่าง และ export (todo)
-- T15 ส่งและอ่าน Kafka ได้โดยไม่กระทบ consumer ตัวอื่น: go test ./e2e/... -run TestKafka กับ Kafka จริงที่ test เปิดเองแบบล็อกรุ่น: ส่งพร้อม key กับ header, อ่านจากข้อความใหม่ เก่าสุด offset และเวลา, ครบจำนวน, หยุด, SASL ถูกกับผิด และ broker ที่ประกาศที่อยู่ซึ่งเครื่องนี้เข้าไม่ถึง ขณะมี consumer group อื่นอ่านอยู่, TLS ที่ใบรับรองถูกและผิด, ส่งไป topic ที่ไม่มีบน broker ที่เปิดสร้างเอง แล้วบันทึก แก้ค้างเป็นร่าง และ export (todo)
-- T16 script และ History ของ stream ถูกตามที่ตกลง: go test ./e2e/... -run TestStreamScripts กับ gRPC stream, WebSocket, SSE และ Kafka: จบเอง, ครบจำนวน, กดหยุด และหลุด โดย script นับข้อความและพิมพ์ค่าลับ และข้อความ WebSocket ที่บันทึกไว้กับ header ของ SSE ที่มี token ไปปลายทางใหม่ แล้วบันทึก แก้ค้างเป็นร่าง และ export (todo)
-- T17 แถบล่างเรียงตามที่ตกลง และรายการคีย์ลัดตรงกับคีย์ที่ใช้ได้จริง: bun run --filter @pirap/ui test shortcuts (todo)
-- T18 ดูและแก้ตัวแปร Global ได้ครบจากเมนู Environment และค่าลับไม่เข้า git: bun run --filter @pirap/ui test global_variables เพิ่ม แก้ ปิด ลบ ติดป้ายลับ บันทึก และทิ้งร่าง แล้ว go test ./packages/store/... -run TestGlobals (todo)
-
-คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
-1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
-2. คุยทีละเรื่องตามลำดับ: อธิบายสั้นๆ ว่าตอนนี้เลือกอะไรไว้ เพราะอะไร และกระทบส่วนไหนของงาน เสนอทางเลือก รวมถึงคงแบบเดิม แต่ละทางบอกข้อดี ข้อเสีย และสิ่งที่ต้องแก้ บอกว่าคุณแนะนำทางไหน แล้วถามว่าผมอยากได้แบบไหน
-3. ถามต่อจนเข้าใจตรงกันก่อนไปเรื่องถัดไป ถ้าคำตอบเรื่องหนึ่งกระทบอีกเรื่อง ให้บอกผม
-
-เมื่อคุยครบทุกเรื่องแล้ว:
-- เรื่องที่ผมคงแบบเดิม: บันทึกคำตอบว่าผมยืนยัน ด้วยคำสั่ง settle ของ work tool
-- เรื่องที่ผมเปลี่ยน: หาทุกจุดที่พึ่งการตัดสินใจเดิม ทั้งโค้ด test และเอกสาร แล้วแก้เฉพาะจุดเหล่านั้น รันการทดสอบที่เกี่ยวข้องซ้ำ ถ้ายังไม่มีข้อไหนพิสูจน์แบบใหม่ให้เพิ่มหนึ่งข้อ บันทึกคำตอบใหม่ด้วยคำสั่ง settle แก้ส่วนที่เปลี่ยนตาม และถ้า .hamcache/memory/ บันทึกเรื่องนั้นไว้ ให้แก้ให้ตรงกัน
-- เรื่องที่ผมยังไม่ตัดสิน: ปล่อยให้เปิดรอไว้ตามเดิม
-- สุดท้ายสรุปว่าเปลี่ยนอะไร ตรวจอย่างไร และมีอะไรที่ยังไม่ได้ตรวจ</code></pre></details>
-    <article class="ask" data-ask="open">
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>ร่างหน้า import, export กับเอกสาร และ webhook ใช้แบบนี้ได้ไหม: ได้ ใช้ตามร่างทั้งสาม (Q193, Q194, Q195) และแก้ข้อความในหน้า import สามรายการที่ยังนำเข้าไม่ได้ ให้บอกว่าจะมีใน 0.4.0 <span class="who">ผู้ใช้</span></li>
+  </ul>
+  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
       <h3>ร่างหน้า import, export กับเอกสาร และ webhook ใช้แบบนี้ได้ไหม</h3>
       <p><b>เลือกไว้:</b> สร้างตามร่างทั้งสามไปก่อน (Q193, Q194, Q195) และแก้ตามที่คุณบอก</p>
       <p><b>เพราะ:</b> แผนให้คุณดูร่างก่อนสร้าง แต่คุณเคยสั่งให้ทำช่วง 1 ถึง 6 ต่อเนื่องโดยไม่ต้องหยุดรอ งานส่วนที่ไม่เกี่ยวกับหน้าจอจึงเดินต่อก่อน และหน้าจอสร้างท้ายสุด</p>
     </article>
-  </div>
   <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
   <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
   <div class="round">
@@ -760,19 +698,19 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="screen"><iframe src="../drafts/request-types.html" title="หน้า Request 7 ประเภท" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
   <figure class="draft">
-    <figcaption><a href="../drafts/import.html">Import</a> <span class="badge">รอคุณดู</span></figcaption>
+    <figcaption><a href="../drafts/import.html">Import</a> <span class="badge">คุณรับแล้ว</span></figcaption>
     <div class="screen"><iframe src="../drafts/import.html" title="Import" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
   <figure class="draft">
-    <figcaption><a href="../drafts/export.html">Export, แชร์ และสร้างเอกสาร</a> <span class="badge">รอคุณดู</span></figcaption>
+    <figcaption><a href="../drafts/export.html">Export, แชร์ และสร้างเอกสาร</a> <span class="badge">คุณรับแล้ว</span></figcaption>
     <div class="screen"><iframe src="../drafts/export.html" title="Export, แชร์ และสร้างเอกสาร" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
   <figure class="draft">
-    <figcaption><a href="../drafts/collection-docs.html">สร้างเอกสารจาก Collection และเอกสารตัวอย่าง</a> <span class="badge">รอคุณดู</span></figcaption>
+    <figcaption><a href="../drafts/collection-docs.html">สร้างเอกสารจาก Collection และเอกสารตัวอย่าง</a> <span class="badge">คุณรับแล้ว</span></figcaption>
     <div class="screen"><iframe src="../drafts/collection-docs.html" title="สร้างเอกสารจาก Collection และเอกสารตัวอย่าง" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
   <figure class="draft">
-    <figcaption><a href="../drafts/webhook.html">Webhook</a> <span class="badge">รอคุณดู</span></figcaption>
+    <figcaption><a href="../drafts/webhook.html">Webhook</a> <span class="badge">คุณรับแล้ว</span></figcaption>
     <div class="screen"><iframe src="../drafts/webhook.html" title="Webhook" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
 </section>

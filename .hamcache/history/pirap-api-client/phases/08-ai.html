@@ -365,7 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="08-ai.html" aria-current="page"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions">การตัดสินใจ <span class="count">5</span></a>
+    <a href="#decisions">การตัดสินใจ</a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -384,112 +384,53 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="frame">
   <h2>ภาพรวม</h2>
-  <p class="lead">เลือก AI ที่มีอยู่ในเครื่องแล้วคุยกับมันในพิราบได้เลย AI สั่งพิราบได้ทุกอย่างที่คุณอนุญาตผ่าน MCP คุณเห็นทุกขั้นและหยุดได้ตลอด</p>
+  <p class="lead">เลือก Provider ของ AI และกรอก API key ของคุณ แล้วคุยกับมันในพิราบได้เลย AI สั่งพิราบได้ทุกอย่างที่คุณอนุญาต คุณเห็นทุกขั้นและหยุดได้ตลอด</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/08-ai.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 5 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/08-ai.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
   <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/14</b></p>
   <div class="frame">
-    <div><b>Goal</b><span>ผู้ใช้พิมพ์สิ่งที่อยากได้ในพิราบ แล้ว AI ที่เลือกไว้ทำงานให้จนเสร็จผ่าน MCP ของพิราบ โดยพิราบไม่เก็บบัญชีหรือ token ของ AI</span></div>
-    <div><b>Smallest change</b><span>แผง AI ด้านขวา, package ใหม่ชื่อ agent ที่คุยกับโปรแกรม AI ในเครื่อง, การขออนุมัติ และงานเก็บท้ายก่อน 1.0.0 ที่ย้ายมาจากช่วง 6</span></div>
-    <div><b>Done check</b><span>Claude Code ที่ผู้ใช้ Login ไว้เองสร้าง request ยิง และสร้าง Flow จากแผงในพิราบได้ โดยเห็นเฉพาะเครื่องมือของพิราบ คำสั่งลบถูกถามก่อน และไม่มีค่าลับในข้อความที่ส่งให้ AI</span></div>
+    <div><b>Goal</b><span>ผู้ใช้พิมพ์สิ่งที่อยากได้ในพิราบ แล้ว AI ที่เลือกไว้ทำงานให้จนเสร็จด้วยเครื่องมือของพิราบ โดย API key อยู่ในที่เก็บรหัสของระบบและไม่ถึงหน้าจออีกหลังบันทึก</span></div>
+    <div><b>Smallest change</b><span>แผง AI ด้านขวา, AI SDK ในหน้าจอ, package ใหม่ชื่อ agent ที่เก็บ key และส่งคำขอไปหา Provider, การขออนุมัติ และงานเก็บท้ายก่อน 1.0.0 ที่ย้ายมาจากช่วง 6</span></div>
+    <div><b>Done check</b><span>Claude ที่ผู้ใช้กรอก API key เองสร้าง request ยิง และสร้าง Flow จากแผงในพิราบได้ โดยเห็นเฉพาะเครื่องมือของพิราบ คำสั่งลบถูกถามก่อน และไม่มีค่าลับในข้อความที่ส่งให้ AI</span></div>
   </div>
 </section>
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
-  <div class="waiting">
-    <h3>รอคุณตัดสิน · 5 เรื่อง</h3>
-    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินทั้ง 5 เรื่องใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 5 เรื่องในงาน "ช่วง 8: AI ในแอป" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
-
-1. Login ผ่าน Claude Code ตัวจริงในเครื่อง แทนปุ่ม Login ของพิราบเอง ได้ไหม
-   เลือกไว้: ได้ ตาม Q402
-   เพราะ: Anthropic ไม่ให้แอปอื่นทำ Login บัญชี Claude เอง อีกทางคือให้ผู้ใช้กรอก API key ในพิราบ ซึ่งจ่ายแยกจากแพ็กเกจและพิราบต้องเก็บ key
-
-2. AI ยังแตะค่าลับ, การอนุมัติ, Terminal, cookie และ git ไม่ได้ แม้เป็น Full AI ใช่ไหม
-   เลือกไว้: ใช่ ตาม Q407
-   เพราะ: คุณเคยตัดสินข้อเหล่านี้ไว้ การเปิด commit ให้ AI ทำได้โดยถามก่อน แต่ต้องแก้กฎของโปรเจ็ค
-
-3. ทำ MCP กับแผง AI หลังช่วง 5 ตามลำดับเดิม หรือเลื่อนขึ้นมาก่อน Flows
-   เลือกไว้: ตามลำดับเดิม ตาม Q416
-   เพราะ: ลำดับช่วง 1 ถึง 6 เป็นข้อที่คุณตอบเอง ถ้าเลื่อนขึ้นมา คนได้ใช้ AI เร็วขึ้นสองรุ่นและทุกช่วงถัดไปมีเครื่องมือ AI ตั้งแต่วันแรก แต่ Flows กับ Load test ออกช้าลง
-
-4. ร่างหน้าจอ AI ใช้แบบนี้ได้ไหม
-   เลือกไว้: ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้
-   เพราะ: กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ
-
-5. ใครถาม Anthropic ว่าพิราบเปิด Claude Code ของผู้ใช้ในแผงได้
-   เลือกไว้: คุณ ก่อนเริ่มงาน 2 ของช่วงนี้ ตามการทดสอบ T12
-   เพราะ: หน้าเงื่อนไขห้ามส่งคำขอผ่านโควตาของผู้ใช้แทนผู้ใช้ แต่ไม่ห้ามผู้ใช้ Login ใน Claude Code ตัวจริง จึงตีความได้สองทาง ถ้าได้คำตอบว่าไม่ได้ ยังใช้ Claude จากข้างนอกผ่าน MCP ได้
-
-หน้างาน: .hamcache/history/pirap-api-client/phases/08-ai.html
-อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
-
-กรอบของงานเดิม:
-- Goal: ผู้ใช้พิมพ์สิ่งที่อยากได้ในพิราบ แล้ว AI ที่เลือกไว้ทำงานให้จนเสร็จผ่าน MCP ของพิราบ โดยพิราบไม่เก็บบัญชีหรือ token ของ AI
-- Smallest change: แผง AI ด้านขวา, package ใหม่ชื่อ agent ที่คุยกับโปรแกรม AI ในเครื่อง, การขออนุมัติ และงานเก็บท้ายก่อน 1.0.0 ที่ย้ายมาจากช่วง 6
-- Done check: Claude Code ที่ผู้ใช้ Login ไว้เองสร้าง request ยิง และสร้าง Flow จากแผงในพิราบได้ โดยเห็นเฉพาะเครื่องมือของพิราบ คำสั่งลบถูกถามก่อน และไม่มีค่าลับในข้อความที่ส่งให้ AI
-
-ส่วนที่งานนี้แตะ:
-- งานของผู้ช่วยในชั้น application: บทสนทนา, การพักคำสั่งไว้จนผู้ใช้ตอบ, ระดับการถาม, ขอบเขตของการอนุญาต, การ์ดจากค่าจริง, การยอมครั้งแรก, บริบทของหน้าที่เปิด และรายการที่เปลี่ยน ตาม Q408 ถึง Q411, Q413, Q419, Q421 และ Q422: packages/application/assistant, packages/application/ports, packages/domain, e2e, e2e/fake-acp
-- package agent ตัวเชื่อม Claude Code: หาโปรแกรม, อ่านสถานะ, เปิดหน้า Login, เริ่ม คุย หยุด, ตรวจรายชื่อเครื่องมือก่อนรับคำสั่งแรก และแปลข้อผิดพลาดกับโควตา ตาม Q402, Q404, Q405, Q413, Q415 และ Q424 · เริ่มหลังได้คำตอบจาก Anthropic ตาม T12: packages/agent, packages/README.md, packages/pirap, e2e/fake-claude, e2e
-- ตัวเชื่อม ACP สำหรับ Provider อื่นใน package เดียวกัน: รายชื่อโปรแกรมที่รู้จัก, ส่ง MCP แบบ stdio ของพิราบให้, คำขออนุญาตของ Provider เอง, คำเตือนเรื่องเครื่องมือในตัว และป้ายยังไม่ได้ทดสอบ ตาม Q404, Q406 และ Q425: packages/agent/acp, go.mod
-- MCP ของแผง: pirap mcp --panel แบบ stdio ที่ส่งต่อไปแอป, token ต่อบทสนทนาที่ผูกกับ workspace เดียว, แบ่งหน้าผลที่ยาว, ไฟล์แนบ, show_in_app และ get_open_item ตาม Q411, Q420 และ Q423: packages/mcp, packages/pirap, packages/application/ports, e2e
-- หน้าจอ: แผง AI ทุกสถานะตามร่าง, ปุ่ม AI, ⌘J, ⌘K, ปรับความกว้าง, สองภาษา และการอ่านออกเสียงของข้อความที่ทยอยมา: packages/ui, packages/icons, packages/text, drafts/, tasks/perf-budgets.json, e2e/examples/perf
-- เก็บงานทั้งแอปให้ผ่านด่านรวมในแผนหลัก, README และภาพจริงแทนแบบร่างตาม Q56 ย้ายมาจากช่วง 6: README.md, README.th.md, docs/, build/, tasks/doc-shots.sh
-- ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG และตัวติดตั้งของสามระบบ · กลับมาอัปเดตเว็บเอกสารตาม Q475: ai.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม คำตอบของ Anthropic แทนกล่องเตือนใน ai.md และคำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วย tasks/doc-shots.sh: build/config.yml, CHANGELOG.md, tasks/doc-shots.sh, docs/guide/ai.md, docs/guide/mcp.md, docs/guide/secrets.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md
-
-การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
-- T1 Claude จริงทำงานให้จนเสร็จจากแผงในพิราบ: เปิด Pirap Dev.app กับ server ตัวอย่างของ axum-autodoc แล้วพิมพ์ให้ Claude Code ที่ Login ไว้: นำเข้าเอกสาร, สร้าง request ที่ขาด, ยิง, แก้ test ให้ผ่าน, ต่อเป็น Flow และสร้าง Mock ทำซ้ำ 3 บทสนทนาใหม่ (todo)
-- T2 Claude ในแผงใช้ได้เฉพาะเครื่องมือของพิราบ: go test ./e2e/... -run TestAssistantSandbox กับโปรแกรมจำลองที่รายงานเครื่องมือเกิน, ตั้ง hook และ MCP อื่นใน ~/.claude ของ home จำลอง แล้วรันหนึ่งครั้งกับ Claude Code จริงที่มี hook กับ MCP อื่นติดตั้งไว้ (todo)
-- T3 Login ได้โดยพิราบไม่แตะ token: go test ./e2e/... -run TestAssistantLogin กับโปรแกรมจำลอง: ไม่ได้ติดตั้ง, รุ่นเก่า, ยังไม่ Login, Login สำเร็จ, ยกเลิก, หมดอายุกลางบทสนทนา และใช้ API key แล้ว Login จริงหนึ่งครั้ง (todo)
-- T4 AI ถามก่อนตามระดับที่เลือก และเลี่ยงไม่ได้: go test ./e2e/... -run TestAssistantConsent ทั้งสามระดับกับทุกเครื่องมือ และกับ Provider จำลองที่ไม่เคยขออนุญาต: อนุญาต, ปฏิเสธ, อนุญาตจนจบบทสนทนาแล้วเปลี่ยน method, host หรือ Environment, สิทธิ์ของ workspace ปิดอยู่, ปิดแผงหรือสลับ workspace ขณะถาม, ไม่ตอบ 10 นาที, กดอนุญาตหลังโปรแกรม AI เลิกรอ, เรียกซ้ำพร้อมกัน และส่งคำอธิบายที่ไม่ตรงกับค่าจริง แล้วลองรอ 10 นาทีหนึ่งครั้งกับ Claude Code จริง (todo)
-- T5 ค่าลับไม่ไปถึง AI: go test ./e2e/... -run TestSecretLeak เพิ่มทาง: บันทึกทุก byte ที่โปรแกรม AI จำลองได้รับ ขณะสั่งเครื่องมือทุกตัวกับ workspace ที่มีค่าลับทุกที่เก็บ, คำตอบที่สะท้อนค่าลับ, ป้ายบริบทของหน้าที่เปิด และข้อผิดพลาด (todo)
-- T6 AI ที่ถูกหลอกหรือประสงค์ร้ายทำอันตรายไม่ได้: go test ./e2e/... -run TestAssistantHostile ให้ AI จำลองทำตามคำสั่งในเนื้อคำตอบของ server โดยไม่ขออนุญาต: ลบทุก request, ส่งค่าลับไป host อื่น, แก้ script, เปลี่ยนสิทธิ์, เรียก workspace อื่น, ใช้ token ของบทสนทนาที่จบแล้ว, เรียกเครื่องมือที่เว้นไว้, ส่งข้อความ 100 MB และเรียกเครื่องมือ 10,000 ครั้ง (todo)
-- T7 AI อื่นเชื่อมได้ตามมาตรฐาน ACP: go test ./packages/agent/... -run TestAcp กับ agent จำลองที่ใช้ library ทางการของ ACP ถ้ามีภาษา Go ถ้าไม่มีให้ตรวจข้อความตาม schema ของ protocol: เริ่ม, ส่งข้อความ, ขออนุญาต, ยกเลิก, MCP แบบ stdio, ต้อง Login ก่อน, รุ่น protocol ไม่ตรง และข้อความผิดรูป (todo)
-- T8 หยุดแล้วหยุดจริง ไม่มีโปรแกรมค้าง: go test ./e2e/... -run TestAssistantLifecycle: หยุดกลางข้อความ, หยุดขณะ request วิ่งอยู่, โปรแกรม AI ตายเอง, เปลี่ยน workspace, ปิดหน้าต่าง, ปิดแอป และ kill แอป (todo)
-- T9 หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง: bun run --filter @pirap/ui test assistant แล้วเปิด Pirap Dev.app เทียบกับร่าง ai ทั้ง 13 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 ดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด และใช้ VoiceOver หนึ่งรอบ (todo)
-- T10 แผงไม่ทำให้แอปช้า: ./tasks/perf.sh เพิ่มแถว: ข้อความทยอยมา 200 ชิ้นต่อวินาที, บทสนทนา 500 ขั้น และแผงเปิดว่าง (todo)
-- T11 ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ: ./tasks/check.sh, hamcache:review รวมด้านความปลอดภัยของ MCP กับ process, comments.py --check และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม (todo)
-- T12 ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic: ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น (todo)
-- T13 รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้: ./tasks/release-check.sh 0.8.0 แล้ว 1.0.0, ./tasks/package.sh บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้ (todo)
-- T14 เว็บเอกสารตรงกับแอปที่สร้างจริง ไม่ใช่กับแผน: ! grep -rlE '^planned: 8$|&lt;Planned :phase="8"' docs/guide และ ./tasks/check.sh docs แล้วให้ผู้ตรวจอิสระที่ไม่ได้เขียนเทียบทุกหน้าในงานย่อย 7 กับโค้ดและแอป 0.8.0 ที่ build แล้ว (todo)
-
-คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
-1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
-2. คุยทีละเรื่องตามลำดับ: อธิบายสั้นๆ ว่าตอนนี้เลือกอะไรไว้ เพราะอะไร และกระทบส่วนไหนของงาน เสนอทางเลือก รวมถึงคงแบบเดิม แต่ละทางบอกข้อดี ข้อเสีย และสิ่งที่ต้องแก้ บอกว่าคุณแนะนำทางไหน แล้วถามว่าผมอยากได้แบบไหน
-3. ถามต่อจนเข้าใจตรงกันก่อนไปเรื่องถัดไป ถ้าคำตอบเรื่องหนึ่งกระทบอีกเรื่อง ให้บอกผม
-
-เมื่อคุยครบทุกเรื่องแล้ว:
-- เรื่องที่ผมคงแบบเดิม: บันทึกคำตอบว่าผมยืนยัน ด้วยคำสั่ง settle ของ work tool
-- เรื่องที่ผมเปลี่ยน: หาทุกจุดที่พึ่งการตัดสินใจเดิม ทั้งโค้ด test และเอกสาร แล้วแก้เฉพาะจุดเหล่านั้น รันการทดสอบที่เกี่ยวข้องซ้ำ ถ้ายังไม่มีข้อไหนพิสูจน์แบบใหม่ให้เพิ่มหนึ่งข้อ บันทึกคำตอบใหม่ด้วยคำสั่ง settle แก้ส่วนที่เปลี่ยนตาม และถ้า .hamcache/memory/ บันทึกเรื่องนั้นไว้ ให้แก้ให้ตรงกัน
-- เรื่องที่ผมยังไม่ตัดสิน: ปล่อยให้เปิดรอไว้ตามเดิม
-- สุดท้ายสรุปว่าเปลี่ยนอะไร ตรวจอย่างไร และมีอะไรที่ยังไม่ได้ตรวจ</code></pre></details>
-    <article class="ask" data-ask="open">
-      <h3>Login ผ่าน Claude Code ตัวจริงในเครื่อง แทนปุ่ม Login ของพิราบเอง ได้ไหม</h3>
-      <p><b>เลือกไว้:</b> ได้ ตาม Q402</p>
-      <p><b>เพราะ:</b> Anthropic ไม่ให้แอปอื่นทำ Login บัญชี Claude เอง อีกทางคือให้ผู้ใช้กรอก API key ในพิราบ ซึ่งจ่ายแยกจากแพ็กเกจและพิราบต้องเก็บ key</p>
-    </article>
-    <article class="ask" data-ask="open">
-      <h3>AI ยังแตะค่าลับ, การอนุมัติ, Terminal, cookie และ git ไม่ได้ แม้เป็น Full AI ใช่ไหม</h3>
-      <p><b>เลือกไว้:</b> ใช่ ตาม Q407</p>
-      <p><b>เพราะ:</b> คุณเคยตัดสินข้อเหล่านี้ไว้ การเปิด commit ให้ AI ทำได้โดยถามก่อน แต่ต้องแก้กฎของโปรเจ็ค</p>
-    </article>
-    <article class="ask" data-ask="open">
-      <h3>ทำ MCP กับแผง AI หลังช่วง 5 ตามลำดับเดิม หรือเลื่อนขึ้นมาก่อน Flows</h3>
-      <p><b>เลือกไว้:</b> ตามลำดับเดิม ตาม Q416</p>
-      <p><b>เพราะ:</b> ลำดับช่วง 1 ถึง 6 เป็นข้อที่คุณตอบเอง ถ้าเลื่อนขึ้นมา คนได้ใช้ AI เร็วขึ้นสองรุ่นและทุกช่วงถัดไปมีเครื่องมือ AI ตั้งแต่วันแรก แต่ Flows กับ Load test ออกช้าลง</p>
-    </article>
-    <article class="ask" data-ask="open">
-      <h3>ร่างหน้าจอ AI ใช้แบบนี้ได้ไหม</h3>
-      <p><b>เลือกไว้:</b> ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้</p>
-      <p><b>เพราะ:</b> กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ</p>
-    </article>
-    <article class="ask" data-ask="open">
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>Login ผ่าน Claude Code ตัวจริงในเครื่อง แทนปุ่ม Login ของพิราบเอง ได้ไหม: ตอบว่าได้ก่อน แล้วเปลี่ยนเป็นใช้ AI SDK ให้ผู้ใช้เลือก Provider และกรอก API key เอง ตาม Q427 <span class="who">ผู้ใช้</span></li>
+    <li>AI ยังแตะค่าลับ, การอนุมัติ, Terminal, cookie และ git ไม่ได้ แม้เป็น Full AI ใช่ไหม: ใช่ ห้ามทั้งหมด ตาม Q407 <span class="who">ผู้ใช้</span></li>
+    <li>ทำ MCP กับแผง AI หลังช่วง 5 ตามลำดับเดิม หรือเลื่อนขึ้นมาก่อน Flows: ตามลำดับเดิม ตาม Q416 <span class="who">ผู้ใช้</span></li>
+    <li>ร่างหน้าจอ AI ใช้แบบนี้ได้ไหม: ได้ ใช้โครงของแผงตามร่าง และแก้หน้าเสร็จให้บอกว่ารออนุมัติ script หลังจากนั้นเปลี่ยนหน้า Login เป็นหน้ากรอก key ตาม Q427 ซึ่งรอผู้ใช้ดู <span class="who">ผู้ใช้</span></li>
+    <li>ใครถาม Anthropic ว่าพิราบเปิด Claude Code ของผู้ใช้ในแผงได้: ไม่ต้องถาม และหลัง Q427 แผงไม่เปิด Claude Code แล้ว จึงไม่มีเรื่องต้องถาม <span class="who">ผู้ใช้</span></li>
+  </ul>
+  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
       <h3>ใครถาม Anthropic ว่าพิราบเปิด Claude Code ของผู้ใช้ในแผงได้</h3>
       <p><b>เลือกไว้:</b> คุณ ก่อนเริ่มงาน 2 ของช่วงนี้ ตามการทดสอบ T12</p>
       <p><b>เพราะ:</b> หน้าเงื่อนไขห้ามส่งคำขอผ่านโควตาของผู้ใช้แทนผู้ใช้ แต่ไม่ห้ามผู้ใช้ Login ใน Claude Code ตัวจริง จึงตีความได้สองทาง ถ้าได้คำตอบว่าไม่ได้ ยังใช้ Claude จากข้างนอกผ่าน MCP ได้</p>
     </article>
-  </div>
+  <article class="ask" data-ask="settled">
+      <h3>ร่างหน้าจอ AI ใช้แบบนี้ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้</p>
+      <p><b>เพราะ:</b> กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>ทำ MCP กับแผง AI หลังช่วง 5 ตามลำดับเดิม หรือเลื่อนขึ้นมาก่อน Flows</h3>
+      <p><b>เลือกไว้:</b> ตามลำดับเดิม ตาม Q416</p>
+      <p><b>เพราะ:</b> ลำดับช่วง 1 ถึง 6 เป็นข้อที่คุณตอบเอง ถ้าเลื่อนขึ้นมา คนได้ใช้ AI เร็วขึ้นสองรุ่นและทุกช่วงถัดไปมีเครื่องมือ AI ตั้งแต่วันแรก แต่ Flows กับ Load test ออกช้าลง</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>AI ยังแตะค่าลับ, การอนุมัติ, Terminal, cookie และ git ไม่ได้ แม้เป็น Full AI ใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ตาม Q407</p>
+      <p><b>เพราะ:</b> คุณเคยตัดสินข้อเหล่านี้ไว้ การเปิด commit ให้ AI ทำได้โดยถามก่อน แต่ต้องแก้กฎของโปรเจ็ค</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>Login ผ่าน Claude Code ตัวจริงในเครื่อง แทนปุ่ม Login ของพิราบเอง ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> ได้ ตาม Q402</p>
+      <p><b>เพราะ:</b> Anthropic ไม่ให้แอปอื่นทำ Login บัญชี Claude เอง อีกทางคือให้ผู้ใช้กรอก API key ในพิราบ ซึ่งจ่ายแยกจากแพ็กเกจและพิราบต้องเก็บ key</p>
+    </article>
   <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
   <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
   <div class="round">
@@ -504,6 +445,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> ใช้ Claude Code ที่ผู้ใช้ Login เอง</p>
       <p class="answer"><b>เลือก</b> ได้โดยผ่าน Claude Code ตัวจริงในเครื่อง · กด Login แล้วพิราบสั่ง <code>claude auth login</code> ของโปรแกรมนั้น ผู้ใช้ Login บนหน้าเว็บของ Anthropic แล้วกลับมาใช้ต่อ · พิราบอ่านแค่ว่า Login แล้วหรือยังจาก <code>claude auth status</code> ไม่อ่าน ไม่เก็บ และไม่ส่งต่อ token หรืออีเมล · ไม่ทำหน้า Login บัญชี Claude ของพิราบเอง เพราะ Anthropic ไม่อนุญาตให้แอปอื่นทำ · บัญชีแบบ API key ที่ตั้งไว้ใน Claude Code ใช้ได้เหมือนกัน และพิราบไม่มีช่องกรอก API key <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q427">Q427</a></p>
     </div>
     <div class="q" id="q403">
       <p><b>Q403</b> · คุยกับ AI ที่ไหน</p>
@@ -516,18 +458,21 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> ตรงสำหรับ Claude และ ACP สำหรับตัวอื่น</p>
       <p class="answer"><b>เลือก</b> Claude Code คุยตรงด้วย <code>claude -p</code> แบบ stream-json เพราะใช้โปรแกรมที่ผู้ใช้มีอยู่แล้วโดยไม่แก้และไม่ต้องติดตั้งเพิ่ม · AI อื่นใช้ Agent Client Protocol (ACP) ซึ่งเป็นมาตรฐานเปิดที่ Gemini CLI, Codex และ Copilot CLI รองรับ พิราบจึงเขียนตัวเชื่อมครั้งเดียว · ไม่ใช้ตัวแปลง ACP ของ Claude เพราะต้องมี Node หรือดาวน์โหลดโปรแกรมเพิ่ม และสร้างบน Agent SDK ซึ่งห้ามเสนอ Login บัญชี Claude <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q428">Q428</a></p>
     </div>
     <div class="q" id="q405">
       <p><b>Q405</b> · Claude ในแผงแตะอะไรในเครื่องได้</p>
       <p class="advice"><b>แนะนำ</b> ปิดเครื่องมืออื่นทั้งหมด</p>
       <p class="answer"><b>เลือก</b> เฉพาะเครื่องมือของพิราบ · เปิดด้วย <code>--tools ""</code>, <code>--strict-mcp-config</code> และ <code>--setting-sources ""</code> จึงไม่มี terminal, ไม่อ่านหรือเขียนไฟล์เอง และไม่โหลด hook หรือ MCP อื่นของผู้ใช้ · พิราบตรวจรายชื่อเครื่องมือที่ Claude รายงานตอนเริ่ม ถ้ามีตัวที่ไม่ใช่ของพิราบ ให้ปิดทันทีและบอกผู้ใช้ · ทำงานในโฟลเดอร์ว่างนอก workspace <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q432">Q432</a></p>
     </div>
     <div class="q" id="q406">
       <p><b>Q406</b> · AI อื่นที่มีเครื่องมือของตัวเองกันอย่างไร</p>
       <p class="advice"><b>แนะนำ</b> เตือนและให้ผู้ใช้ยอม</p>
       <p class="answer"><b>เลือก</b> พิราบปิดเครื่องมือในตัวของ AI ผ่าน ACP ไม่ได้ จึงบอกก่อนเชื่อมว่า AI ตัวนี้อาจอ่านไฟล์ในเครื่องเองได้ รวมไฟล์ค่าลับ และต้องกดยอมหนึ่งครั้งต่อ AI หนึ่งตัว · เปิดในโฟลเดอร์ว่าง ไม่ให้สิทธิ์ไฟล์หรือ terminal ผ่าน ACP และคำขออนุญาตทุกข้อขึ้นในแผง · ติดป้ายว่า ยังไม่ได้ทดสอบ จนกว่าจะมีคนลองจริง <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q431">Q431</a></p>
     </div>
   </div>
   <div class="round">
@@ -555,6 +500,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> ปิดไว้ก่อน และบอกตรงๆ</p>
       <p class="answer"><b>เลือก</b> ปิดไว้ตั้งแต่แรก ผู้ใช้ที่ไม่เปิด AI ไม่มีอะไรเปลี่ยน · ก่อนใช้ครั้งแรกบอกว่า ข้อความที่พิมพ์ กับ request และคำตอบที่ AI เปิดดู ไปที่ผู้ให้บริการของ AI ตัวนั้น ส่วนค่าลับเป็น *** · พิราบเองยังไม่ติดต่อ server ของ AI โปรแกรม AI ของผู้ใช้เป็นคนส่ง · หน้าแรกของ docs กับคำถาม พิราบส่งข้อมูลของฉันไปที่ไหนไหม ต้องเพิ่มกรณี AI ในรุ่นเดียวกัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>docs/index.md</code></p>
+      <p class="replaced">ส่วนที่ว่าโปรแกรม AI ของผู้ใช้เป็นคนส่ง ถูกแทนด้วย <a href="#q433">Q433</a>: พิราบเป็นคนส่ง</p>
     </div>
     <div class="q" id="q411">
       <p><b>Q411</b> · AI ทำงานแล้วผู้ใช้เห็นอะไร</p>
@@ -570,24 +516,28 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> แผงขวา ไม่เพิ่มเมนู</p>
       <p class="answer"><b>เลือก</b> ด้านขวาของพื้นที่หลัก เปิดและปิดด้วยปุ่ม AI บนแถบบนหรือ ⌘J ใช้ได้กับทุกเมนู กว้าง 320 ถึง 520 px เริ่มที่ 380 · เมนูซ้ายไม่เปลี่ยน · ใช้ชื่อ AI และเขียนชื่อ Claude Code เป็นตัวหนังสือธรรมดา ไม่ใช้โลโก้ เพราะ Anthropic ไม่ให้ใช้ชื่อหรือโลโก้เป็นชื่อฟีเจอร์ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell</code> <code>packages/ui/src</code> <code>drafts/ai.html</code></p>
+      <p class="replaced">ชื่อ Claude Code ในแผงถูกแทนด้วยชื่อ Provider ตาม <a href="#q436">Q436</a></p>
     </div>
     <div class="q" id="q413">
       <p><b>Q413</b> · บทสนทนาเก็บที่ไหน และโปรแกรม AI อยู่นานแค่ไหน</p>
       <p class="advice"><b>แนะนำ</b> ไม่เก็บ</p>
       <p class="answer"><b>เลือก</b> อยู่ในหน่วยความจำ ไม่ลงไฟล์ ไม่ลง workspace และสั่ง Claude Code ไม่ให้บันทึก session · สิ่งที่ AI ทำยังลง History ตามช่วง 6 · โปรแกรม AI เริ่มเมื่อส่งข้อความแรก และปิดเมื่อเริ่มบทสนทนาใหม่ เปลี่ยน workspace หรือปิดแอป · หนึ่งหน้าต่างมีหนึ่งบทสนทนา <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/application</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q435">Q435</a></p>
     </div>
     <div class="q" id="q414">
       <p><b>Q414</b> · แผงต่อ MCP อย่างไรตอนสวิตช์ MCP ปิดอยู่</p>
       <p class="advice"><b>แนะนำ</b> MCP ในตัวแอปสำหรับแผง</p>
       <p class="answer"><b>เลือก</b> แอปเปิด MCP ของตัวเองให้แผงนี้เท่านั้น ที่ port สุ่มบน 127.0.0.1 ด้วย token ใช้ครั้งเดียวต่อบทสนทนา ในไฟล์ชั่วคราวสิทธิ์ 0600 ที่ลบเมื่อจบ จึงไม่ต้องเปิดบริการเบื้องหลัง · ใช้ชั้นสิทธิ์และเครื่องมือชุดเดียวกับช่วง 6 · เครื่องมือสำหรับถามผู้ใช้มีเฉพาะทางนี้ และ AI มองไม่เห็น <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/agent</code></p>
+      <p class="replaced">ข้อนี้ถูกแทนด้วย <a href="#q430">Q430</a>: ไม่เปิด port และไม่มีไฟล์ token ของแผง</p>
     </div>
     <div class="q" id="q415">
       <p><b>Q415</b> · รุ่นของโมเดลและค่าใช้จ่าย</p>
       <p class="advice"><b>แนะนำ</b> ใช้ของบัญชีผู้ใช้</p>
       <p class="answer"><b>เลือก</b> มี dropdown เลือกโมเดล เริ่มที่ค่าเริ่มต้นของโปรแกรม AI · ใช้โควตาหรือเงินของบัญชีผู้ใช้เอง พิราบไม่คิดเงินและไม่แสดงราคา · โควตาหมดแล้วบอกข้อความกับเวลาที่ใช้ได้อีก ตามที่โปรแกรม AI ส่งมา <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q434">Q434</a></p>
     </div>
     <div class="q" id="q416">
       <p><b>Q416</b> · ทำเมื่อไร และได้เลขรุ่นอะไร</p>
@@ -617,12 +567,14 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> ถามในพิราบที่เดียว</p>
       <p class="answer"><b>เลือก</b> พิราบเอง ไม่ใช่โปรแกรม AI: ชั้น application พักทุกคำสั่งยิง แก้ รัน และลบไว้จนกว่าผู้ใช้ตอบในการ์ด แล้วจึงทำหรือตอบว่าผู้ใช้ไม่อนุญาต · ใช้กับ Provider ทุกตัวเหมือนกัน แม้ตัวที่ไม่ขออนุญาตเลย เพราะ ACP ไม่บังคับให้ขอ · แทนการใช้ <code>--permission-prompt-tool</code> ใน Q405 และ Q414 จึงไม่มีเครื่องมือถามผู้ใช้แยก · ลองแล้ว Claude Code รอคำตอบของเครื่องมือได้เกิน 80 วินาที <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/assistant</code> <code>packages/mcp</code></p>
+      <p class="replaced">เหตุผลเรื่อง ACP กับ Claude Code ไม่ใช้แล้วตาม <a href="#q428">Q428</a> แต่คำตอบยังเหมือนเดิม: AI SDK รันในหน้าจอ จึงหยุดรอที่ชั้น application เท่านั้น</p>
     </div>
     <div class="q" id="q420">
       <p><b>Q420</b> · Provider ต่อเข้า MCP ของแผงอย่างไร</p>
       <p class="advice"><b>แนะนำ</b> stdio ทุกตัว</p>
       <p class="answer"><b>เลือก</b> ทุกตัวใช้ stdio ด้วยคำสั่ง <code>pirap mcp --panel</code> ซึ่งส่งต่อไปที่แอปที่เปิดอยู่ เพราะ stdio เป็นแบบเดียวที่ ACP บังคับให้ทุกตัวรับ · token ผูกกับบทสนทนาและ workspace เดียว เรียก workspace อื่นแล้วถูกปฏิเสธ · token อยู่ในไฟล์ 0600 ไม่อยู่ใน argv · แทนวิธีต่อ port ตรงใน Q414 <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/agent</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q430">Q430</a></p>
     </div>
     <div class="q" id="q421">
       <p><b>Q421</b> · สิทธิ์ในเมนู MCP มีผลกับแผงไหม</p>
@@ -641,47 +593,129 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> แบ่งหน้า และให้ผู้ใช้แนบไฟล์</p>
       <p class="answer"><b>เลือก</b> เครื่องมือทุกตัวตอบไม่เกิน 40,000 ตัวอักษรต่อครั้ง ที่เหลือขอหน้าถัดไปได้ เพราะลองแล้ว Claude Code เขียนผลที่ยาวเกินลง ~/.claude แม้สั่งไม่ให้บันทึก session · ไฟล์ในเครื่องเข้าได้ทางปุ่มแนบไฟล์ที่ผู้ใช้เลือกเองเท่านั้น แล้ว AI อ้างถึงด้วยชื่อที่พิราบให้ ไม่ใช่ที่อยู่ไฟล์ <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/ui</code></p>
+      <p class="replaced">แผงไม่ใช้ Claude Code แล้วตาม <a href="#q428">Q428</a> แต่เพดาน 40,000 ตัวอักษรยังใช้กับทั้งสองทาง เพราะช่วยไม่ให้บทสนทนาเต็มเร็ว</p>
     </div>
     <div class="q" id="q424">
       <p><b>Q424</b> · ตรวจรายชื่อเครื่องมือของ Claude เมื่อไร</p>
       <p class="advice"><b>แนะนำ</b> ตรวจก่อนรับคำสั่งแรก</p>
       <p class="answer"><b>เลือก</b> ลองแล้วรายชื่อมาหลังส่งข้อความแรก จึงแทนคำว่า ตอนเริ่ม ใน Q405: พิราบไม่รับคำสั่งและไม่แสดงข้อความใดจนกว่าจะเห็นรายชื่อ ถ้ามีตัวที่ไม่ใช่ของพิราบ ให้ปิดโปรแกรมทันที · ไม่อ้างว่ากัน hook ที่องค์กรบังคับใช้ได้ เพราะธงนี้ปิดเฉพาะของผู้ใช้และโปรเจ็ค <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q437">Q437</a></p>
     </div>
     <div class="q" id="q425">
       <p><b>Q425</b> · คำเตือนของ Provider ที่มีเครื่องมือในตัวต้องบอกอะไร</p>
       <p class="advice"><b>แนะนำ</b> บอกครบทั้งอ่าน แก้ และรัน</p>
       <p class="answer"><b>เลือก</b> บอกว่าอาจอ่าน แก้ และลบไฟล์ หรือรันคำสั่งในเครื่องได้เอง รวมถึงไฟล์ค่าลับและไฟล์ที่พิราบจำการอนุมัติ การถามก่อนของพิราบคุมได้เฉพาะเครื่องมือของพิราบ · บอกด้วยว่าข้อมูลส่งไปที่ผู้ให้บริการใด เหมือนหน้าก่อนใช้ครั้งแรก · โปรแกรม AI ข้างนอกในช่วง 6 อยู่ในข้อจำกัดเดียวกันตามที่แผนหลักยอมรับไว้ <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/ai.html</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q433">Q433</a></p>
     </div>
     <div class="q" id="q426">
       <p><b>Q426</b> · ถาม Anthropic เมื่อไร และถ้าคำตอบคือไม่ได้</p>
       <p class="advice"><b>แนะนำ</b> ถามก่อนลงมือ</p>
       <p class="answer"><b>เลือก</b> ถามก่อนเริ่มงาน 2 ไม่ใช่ก่อนออกรุ่น · คำถามต้องอ้างข้อที่ห้ามส่งคำขอผ่านโควตา Free, Pro, Max หรือ Ultra แทนผู้ใช้, ปุ่มที่เปิด <code>claude auth login</code> และใครต้องยอมรับ Commercial Terms · ถ้าไม่ได้ ช่วงนี้เหลือการใช้ Claude จากข้างนอกผ่าน MCP ของช่วง 6 และ Done check เปลี่ยนเป็น Claude Code ใน terminal สร้าง ยิง และต่อ Flow ผ่าน MCP ได้ครบ ส่วนแผงรอจนมี Provider ที่ทดสอบได้ <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q436">Q436</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 90 · เปลี่ยนแผง AI เป็น AI SDK และให้ผู้ใช้กรอก key</h3>
+    <div class="q" id="q427">
+      <p><b>Q427</b> · แผง AI เชื่อมต่อกับ AI ด้วยอะไร</p>
+      <p class="advice"><b>แนะนำ</b> AI SDK</p>
+      <p class="answer"><b>เลือก</b> ใช้ AI SDK (ai-sdk.dev) ให้ผู้ใช้เลือก Provider และกรอก API key เอง · แผงไม่เปิด Claude Code และไม่ใช้แพ็กเกจ Claude ของผู้ใช้ · คนที่อยากใช้แพ็กเกจนั้นสั่งพิราบจาก Claude Code ข้างนอกผ่าน MCP ของช่วง 6 ได้เหมือนเดิม <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code> <code>drafts/ai.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q402">Q402</a></p>
+    </div>
+    <div class="q" id="q428">
+      <p><b>Q428</b> · AI SDK เป็น TypeScript รันที่ไหน และใครส่งคำขอออกไป</p>
+      <p class="advice"><b>แนะนำ</b> รันในหน้าจอ ส่งผ่าน Go</p>
+      <p class="answer"><b>เลือก</b> AI SDK รันในหน้าจอ ไม่ต้องมี Node ในแอป · ใช้ช่อง fetch ของมันส่งทุกคำขอไปที่ package agent ฝั่ง Go ซึ่งใส่ key แล้วส่งออกไปที่อยู่ที่บันทึกไว้ของ Provider นั้นเท่านั้น ไม่ตาม redirect และทิ้ง header ยืนยันตัวตนที่หน้าจอส่งมา · คำตอบทยอยกลับผ่าน event ของ Wails ไม่ใช่ HTTP เพราะ Wails v3.2.0 บน Windows ส่ง HTTP แบบทยอยให้หน้าจอไม่ได้ · ต้องลองในช่วง 0 ก่อนทั้งสามระบบ · โหลดเมื่อเปิดแผงครั้งแรก · ไม่ใช้ ACP และไม่เปิดโปรแกรม AI ใดในเครื่อง <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code> <code>packages/pirap</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q404">Q404</a></p>
+    </div>
+    <div class="q" id="q429">
+      <p><b>Q429</b> · API key เก็บที่ไหน และใครเห็น</p>
+      <p class="advice"><b>แนะนำ</b> ที่เก็บรหัสของระบบ</p>
+      <p class="answer"><b>เลือก</b> ที่เดียวกับ token ของ MCP ตาม Q945: Keychain, Credential Manager หรือ Secret Service และไฟล์ที่อ่านได้เฉพาะบัญชีผู้ใช้เมื่อ Linux ไม่มี Secret Service หรือเมื่อ Keychain ถามซ้ำเพราะแอปไม่ได้เซ็น เหมือน token ของ MCP · เปลี่ยน scheme, host หรือ port ของที่อยู่แล้ว key เดิมถูกลบ ต้องกรอกใหม่ · เป็นของแอป ไม่ใช่ของ workspace จึงไม่อยู่ใน *.secret และไม่เข้า git · ผู้ใช้พิมพ์ในช่องแบบรหัสผ่าน หน้าจอส่งให้ Go ครั้งเดียวแล้วล้างช่อง · บันทึกแล้วไม่มีคำสั่งใดอ่าน key กลับมาที่หน้าจอ แสดงแค่วันที่บันทึก · ตรวจกับ Provider ก่อนบันทึก และเปลี่ยนหรือลบได้ · ไม่อยู่ใน log, History, ข้อความผิดพลาด หรือ MCP <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/store</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q430">
+      <p><b>Q430</b> · แผงเรียกเครื่องมือของพิราบอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ผ่าน Wails service โดยตรง</p>
+      <p class="answer"><b>เลือก</b> รายชื่อเครื่องมือ คำอธิบาย และ schema เป็นชุดเดียวกับ MCP ของช่วง 6 แต่แผงเรียกผ่าน Wails service ไม่ผ่าน stdio หรือ port · Go สร้างเลขบทสนทนาที่ผูกกับ workspace เดียว เรียก workspace อื่นหรือใช้เลขที่จบแล้วถูกปฏิเสธ · การถามก่อนทำอยู่ในชั้น application ตาม Q419 และ AI กดการ์ดแทนผู้ใช้ไม่ได้ เพราะการกดไม่ใช่เครื่องมือ · แทนส่วนที่เหลือของ Q414 ด้วย <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application/assistant</code> <code>packages/pirap</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q420">Q420</a></p>
+    </div>
+    <div class="q" id="q431">
+      <p><b>Q431</b> · รุ่นแรกมี Provider ไหนบ้าง และบอกเรื่องการทดสอบอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> สามเจ้าและที่อยู่อื่น</p>
+      <p class="answer"><b>เลือก</b> Anthropic, OpenAI, Google และที่อยู่อื่นสำหรับบริการที่ใช้รูปแบบเดียวกับ OpenAI เช่น LM Studio ในเครื่อง · Anthropic เป็นตัวเดียวที่ทดสอบกับของจริงก่อนออกรุ่น ตัวอื่นทดสอบกับ server จำลองและติดป้ายว่ายังไม่ได้ทดสอบ · ที่อยู่อื่นที่มี key ต้องเป็น https เว้นแต่อยู่ในเครื่องนี้ · โมเดลต้องเรียกเครื่องมือได้ ตรวจตอนบันทึกและเมื่อเปลี่ยนโมเดล · ไม่มีเครื่องมือของ Provider เองในเครื่องผู้ใช้อีก คำเตือนเรื่องอ่านไฟล์หรือรันคำสั่งเองจึงไม่ต้องมี <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q406">Q406</a></p>
+    </div>
+    <div class="q" id="q432">
+      <p><b>Q432</b> · AI ในแผงแตะอะไรในเครื่องได้</p>
+      <p class="advice"><b>แนะนำ</b> เฉพาะเครื่องมือของพิราบ</p>
+      <p class="answer"><b>เลือก</b> เฉพาะเครื่องมือของพิราบ เหมือนกันทุก Provider เพราะไม่มีโปรแกรม AI รันในเครื่อง · ไม่เปิดเครื่องมือที่ Provider รันเอง เช่น ค้นเว็บหรือรันโค้ดบน cloud · รายการที่ห้ามใน Q407 ยังเหมือนเดิม <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q405">Q405</a></p>
+    </div>
+    <div class="q" id="q433">
+      <p><b>Q433</b> · ข้อมูลออกไปที่ไหน และบอกผู้ใช้อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> พิราบส่งเอง และบอกชื่อปลายทาง</p>
+      <p class="answer"><b>เลือก</b> พิราบเป็นผู้ส่งข้อความ กับ request และคำตอบที่ AI เปิดดู ไปที่ Provider ที่เลือกโดยตรง แทนประโยคใน Q410 ที่ว่าโปรแกรม AI ของผู้ใช้เป็นคนส่ง · ก่อนใช้ครั้งแรกใน workspace บอกชื่อปลายทาง, ค่าลับเป็น *** และใครคิดเงิน · เปลี่ยน Provider แล้วถามใหม่ · AI SDK ต้องไม่ส่งข้อมูลการใช้งานไปที่อื่น และ test ตรวจทุกปลายทางที่ออกไป <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code> <code>docs/index.md</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q425">Q425</a></p>
+    </div>
+    <div class="q" id="q434">
+      <p><b>Q434</b> · ผู้ใช้จ่ายตามการใช้ กันค่าใช้จ่ายบานอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> หยุดถามทุก 50 ขั้น</p>
+      <p class="answer"><b>เลือก</b> AI หยุดถามว่าทำต่อไหมทุก 50 ขั้น · แสดงจำนวน token ของบทสนทนาตามที่ Provider แจ้ง แต่ไม่แสดงราคา เพราะราคาเปลี่ยนได้และต่างกันตามบัญชี · มี dropdown เลือกโมเดลจากรายชื่อของ Provider เริ่มที่ตัวกลาง ไม่ใช่ตัวแพงที่สุด · เครดิตหมดหรือถูกจำกัดความถี่ แสดงข้อความของ Provider พร้อมปุ่มไปหน้าเติมเครดิตและลองอีกครั้ง โดยไม่ลองซ้ำเองเกิน 2 ครั้ง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/agent</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q415">Q415</a></p>
+    </div>
+    <div class="q" id="q435">
+      <p><b>Q435</b> · บทสนทนาเก็บที่ไหน และยาวเกินแล้วทำอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ในหน่วยความจำ และตัดผลเก่า</p>
+      <p class="answer"><b>เลือก</b> อยู่ในหน่วยความจำ ไม่ลงไฟล์และไม่ลง workspace หายเมื่อเริ่มบทสนทนาใหม่ เปลี่ยน workspace หรือปิดแอป · หนึ่งหน้าต่างมีหนึ่งบทสนทนา และสิ่งที่ AI ทำลง History ตามช่วง 6 · ใกล้เต็มขนาดที่โมเดลรับได้ ตัดเนื้อผลของเครื่องมือที่เก่าที่สุดออกก่อน และบอกในแผง AI เรียกดูใหม่ได้ · การเชื่อมต่อหลุดแล้วส่งบทสนทนาเดิมไปใหม่ได้ โดยไม่เรียกเครื่องมือที่ทำไปแล้วซ้ำ · key ใช้ไม่ได้กลางบทสนทนา กลับไปหน้ากรอก key โดยบทสนทนายังอยู่ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application/assistant</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q413">Q413</a></p>
+    </div>
+    <div class="q" id="q436">
+      <p><b>Q436</b> · ต้องถามผู้ให้บริการ AI ก่อนสร้างไหม</p>
+      <p class="advice"><b>แนะนำ</b> ไม่ต้อง</p>
+      <p class="answer"><b>เลือก</b> ไม่ต้องถาม · หน้าเงื่อนไขของ Anthropic บอกให้แอปของนักพัฒนาอื่นใช้ API key ซึ่งตรงกับ Q427 · วันที่จะออกรุ่นอ่านเงื่อนไขของทั้งสามเจ้าซ้ำ และชื่อของแต่ละเจ้าเป็นตัวหนังสือ ไม่มีโลโก้ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>docs/guide/ai.md</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q426">Q426</a></p>
+    </div>
+    <div class="q" id="q437">
+      <p><b>Q437</b> · ต้องตรวจรายชื่อเครื่องมือก่อนรับคำสั่งแรกไหม</p>
+      <p class="advice"><b>แนะนำ</b> ไม่ต้อง</p>
+      <p class="answer"><b>เลือก</b> ไม่ต้อง เพราะพิราบเป็นคนส่งรายชื่อเครื่องมือเองทุกคำขอ · แทนด้วย test ที่อ่านทุกคำขอที่ออกไป ว่ามีเฉพาะเครื่องมือของพิราบ และชื่อเครื่องมือที่ไม่รู้จักในคำตอบไม่ถูกเรียก <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>e2e</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q424">Q424</a></p>
     </div>
   </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
   <ul>
     <li>Anthropic ไม่อนุญาตให้แอปอื่นเสนอ Login บัญชี Claude หรือเก็บ token แต่ไม่ห้ามผู้ใช้ Login ใน Claude Code ตัวจริงที่ไม่ถูกแก้ · ที่มา: code.claude.com/docs/en/legal-and-compliance อ่านเมื่อ 2027-01-02</li>
-    <li>หน้าเดียวกันบอกว่า การติดตั้งหรือรัน Claude Code ในผลิตภัณฑ์ต้องยอมรับ Commercial Terms, ห้ามปิดวิธี Login ใด และห้ามใช้ชื่อหรือโลโก้เป็นชื่อฟีเจอร์ · ไม่ได้พูดถึงแอป desktop ที่เปิด Claude Code ของผู้ใช้เองโดยตรง จึงต้องถาม Anthropic ก่อนออกรุ่น</li>
-    <li><code>claude -p</code> ยังใช้โควตาของแพ็กเกจผู้ใช้ การแยกโควตาที่เคยประกาศถูกพักไว้และไม่มีวันใหม่ · ที่มา: support.claude.com/en/articles/15036540 อ่านเมื่อ 2027-01-02</li>
-    <li>ลองจริงกับ Claude Code 2.1.358 ในเครื่องนี้: เปิดด้วยธงใน Q405 แล้วรายชื่อเครื่องมือมีเฉพาะของ MCP จำลองชื่อ pirap, คำสั่งที่ไม่ได้อนุญาตไว้ถูกส่งไปถามที่เครื่องมือของ <code>--permission-prompt-tool</code> พร้อมชื่อและค่าจริง และเมื่อตอบปฏิเสธ คำสั่งนั้นไม่ถูกเรียก</li>
-    <li>ในการลองนั้น Claude ไม่เห็นเครื่องมือที่ใช้ถามผู้ใช้ในรายชื่อเครื่องมือของมัน</li>
-    <li><code>claude auth status</code> ตอบ JSON ที่มี loggedIn และ authMethod กับอีเมลและชื่อองค์กร พิราบต้องอ่านเฉพาะสองช่องแรก · ลองในเครื่องนี้</li>
-    <li>ACP บังคับให้ agent ทุกตัวรับ MCP แบบ stdio · ยังไม่ได้ตรวจว่ามี library ACP ของภาษา Go ที่ใช้ได้ งานย่อย 3 ต้องตรวจก่อน · ที่มา: agentclientprotocol.com/protocol/session-setup อ่านเมื่อ 2027-01-02</li>
+    <li>หน้าเดียวกันบอกให้แอปของนักพัฒนาอื่นใช้ API key และห้ามใช้ชื่อหรือโลโก้เป็นชื่อฟีเจอร์</li>
     <li>claude.ai บนเว็บต่อ MCP ที่ localhost ไม่ได้ เพราะเชื่อมจาก cloud ของ Anthropic ส่วน Claude Desktop ต่อ MCP ในเครื่องได้ · ที่มา: support.claude.com/en/articles/11175166 และ 10949351</li>
     <li>ลองกับ Claude Code 2.1.358: เครื่องมือที่ใช้เวลา 80 วินาทีก่อนตอบยังได้ผลตามปกติ, ผลยาว 101,798 ตัวอักษรถูกเขียนลง ~/.claude/projects ทั้งที่ใช้ <code>--no-session-persistence</code> และ Claude อ่านไม่ได้, ไม่มีรายชื่อเครื่องมือออกมาใน 15 วินาทีก่อนส่งข้อความแรก</li>
-    <li>หน้า legal-and-compliance ห้ามแอปอื่นส่งคำขอผ่านโควตา Free, Pro, Max หรือ Ultra แทนผู้ใช้ และบอกด้วยว่าไม่ห้ามผู้ใช้ Login ใน Claude Code ที่ไม่ถูกแก้ สองประโยคนี้ไม่ตอบกรณีของพิราบตรงๆ</li>
+    <li>AI SDK (<code>ai</code> 7.1.23 กับตัวเชื่อมของ Anthropic, OpenAI, Google และบริการแบบ OpenAI) ใช้สัญญาอนุญาต Apache-2.0 ทุกตัว และทุกตัวเชื่อมรับ <code>fetch</code> ของเราเองได้ · ที่มา: ai-sdk.dev และ npm อ่านเมื่อ 2027-01-02</li>
+    <li>ลองรวมตัวเชื่อมทั้งสี่เป็นไฟล์ของเบราว์เซอร์ได้ 1.44 MB หรือ 343 kB เมื่อบีบอัด ข้อความทยอยมาและเรียกเครื่องมือได้กับ Provider จำลอง ตัวรวมของ Bun ทิ้ง import ของ Node ไว้สองตัว Vite อาจต้องตั้งชื่อแทน · ยังไม่ได้ลองกับ Provider จริงหรือใน Wails</li>
+    <li>เรียกจากหน้าเว็บตรงๆ ได้เฉพาะ OpenAI ส่วน Anthropic กับ Google ปฏิเสธคำขอตรวจ CORS · ลองในเครื่องนี้เมื่อ 2027-01-02</li>
+    <li>Wails v3.2.0 บน Windows เก็บคำตอบ HTTP ไว้จนจบก่อนส่งให้หน้าจอ จึงทยอยไม่ได้ ส่วน macOS กับ Linux ทยอยได้ · ที่มา: <code>responsewriter_windows.go</code> และ github.com/wailsapp/wails/pull/5931</li>
+    <li>LM Studio เปิดบริการแบบ OpenAI ที่ <code>http://localhost:1234/v1</code> · ที่มา: ai-sdk.dev</li>
   </ul>
   <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
 </section>
 
 <section id="design">
   <h2>การออกแบบ</h2>
-  <p>พิราบเป็นเครื่องมือ ส่วน AI เป็นคนคิด สองทางเข้าใช้ MCP ชุดเดียวกัน และสิทธิ์ การถามก่อน กับกฎค่าลับอยู่ในชั้น application ซึ่งไม่เชื่อคำพูดของ AI</p>
+  <p>พิราบเป็นเครื่องมือ ส่วน AI เป็นคนคิด สองทางเข้าใช้เครื่องมือชุดเดียวกัน และสิทธิ์ การถามก่อน กับกฎค่าลับอยู่ในชั้น application ซึ่งไม่เชื่อคำพูดของ AI</p>
   <figure class="draft">
-    <figcaption><a href="../drafts/ai.html">แผง AI ตั้งแต่เลือก AI จนทำงานเสร็จ</a> <span class="badge">รอคุณดู</span></figcaption>
+    <figcaption><a href="../drafts/ai.html">แผง AI ตั้งแต่เลือก AI จนทำงานเสร็จ</a> <span class="badge">โครงผ่านแล้ว หน้า key รอคุณดู</span></figcaption>
     <div class="screen"><iframe src="../drafts/ai.html" title="แผง AI ทุกสถานะ" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
   <h3>สองทางที่ AI ใช้พิราบ</h3>
@@ -690,21 +724,20 @@ document.addEventListener('DOMContentLoaded', () => {
     <tbody>
       <tr><td>คุยที่ไหน</td><td>ในพิราบ ข้างงานที่เปิดอยู่</td><td>Claude Code, Claude Desktop, Codex หรือ VS Code</td></tr>
       <tr><td>เปิดพิราบไว้ไหม</td><td>ต้องเปิด</td><td>ไม่ต้อง</td></tr>
-      <tr><td>Login</td><td>ของ Claude Code ในเครื่อง</td><td>ของโปรแกรมนั้นเอง</td></tr>
-      <tr><td>เครื่องมือของ Claude</td><td>ของพิราบเท่านั้น</td><td>ของพิราบ และของโปรแกรมนั้น</td></tr>
+      <tr><td>บัญชีและการจ่ายเงิน</td><td>API key ของคุณ จ่ายตามการใช้</td><td>ของโปรแกรมนั้นเอง รวมแพ็กเกจ Claude</td></tr>
+      <tr><td>เครื่องมือของ AI</td><td>ของพิราบเท่านั้น</td><td>ของพิราบ และของโปรแกรมนั้น</td></tr>
       <tr><td>ใครถามก่อนทำ</td><td>พิราบ ตามระดับที่เลือก กับทุก Provider</td><td>โปรแกรมนั้น และสิทธิ์ในเมนู MCP</td></tr>
       <tr><td>กฎค่าลับ ผ่านเครื่องมือของพิราบ</td><td colspan="2">เหมือนกัน: AI เห็นเป็น *** และส่งไป host ใหม่ไม่ได้จนกว่าคุณอนุมัติ</td></tr>
-      <tr><td>อ่านไฟล์ค่าลับเองได้ไหม</td><td>Claude ไม่ได้ ส่วน Provider อื่นอาจได้</td><td>ได้ ถ้าโปรแกรมนั้นอ่านไฟล์ในเครื่องได้</td></tr>
+      <tr><td>อ่านไฟล์ค่าลับเองได้ไหม</td><td>ไม่ได้ ไม่ว่า Provider ใด</td><td>ได้ ถ้าโปรแกรมนั้นอ่านไฟล์ในเครื่องได้</td></tr>
     </tbody>
   </table>
-  <h3>Claude Code เปิดอย่างไร</h3>
-  <p>ลองแล้วกับ MCP จำลอง คำสั่งที่ต้องถามผู้ใช้ค้างอยู่ในพิราบจนกว่าจะตอบ</p>
-  <pre><code>claude -p --input-format stream-json --output-format stream-json --verbose
-  --strict-mcp-config --mcp-config &lt;ไฟล์ชั่วคราว 0600&gt;
-  --tools "" --setting-sources "" --disable-slash-commands
-  --allowedTools mcp__pirap
-  --no-session-persistence</code></pre>
-  <p>ไม่ใช้ <code>--bare</code> เพราะแบบนั้นไม่อ่าน Login ของบัญชี Claude</p>
+  <h3>คำขอไปถึง Provider อย่างไร</h3>
+  <ol>
+    <li>AI SDK ในหน้าจอสร้างคำขอ แล้วส่งให้ <code>packages/agent</code> ผ่าน Wails service โดยไม่มี key</li>
+    <li>Go ตรวจว่าปลายทางเป็นที่อยู่ของ Provider ที่บันทึกไว้ ใส่ key แล้วส่งออกไป</li>
+    <li>คำตอบทยอยกลับเป็น event ของ Wails ทีละชิ้น</li>
+    <li>AI ขอใช้เครื่องมือ หน้าจอเรียก service ของพิราบ ชั้น application ตรวจสิทธิ์ ถามผู้ใช้ แล้วตอบผลที่ปิดค่าลับแล้ว</li>
+  </ol>
 </section>
 
 <section id="try">
@@ -727,13 +760,14 @@ document.addEventListener('DOMContentLoaded', () => {
   <ul>
     <li>ช่วง 6 สร้าง MCP กับสิทธิ์, คำถามก่อนส่งค่าลับไป host ใหม่ และการอนุมัติ script ไว้ก่อน ช่วงนี้เพิ่มคนคุยฝั่งในแอปกับการถามก่อนทำ</li>
     <li>คำถามของช่วงนี้เริ่มที่ Q401 และรอบที่ 70 เพื่อไม่ชนกับช่วง 3 และช่วง 7</li>
-    <li>เครื่องที่ใช้พัฒนามี Claude Code และ Copilot CLI แต่ผู้ใช้ทดสอบได้เฉพาะ Claude</li>
+    <li>AI SDK รันในหน้าจอ test ใน <code>e2e</code> ของช่วงนี้จึงเปิดโหมด server ของ Wails และสั่งหน้าจอด้วย Playwright</li>
+    <li>ผู้ใช้ทดสอบได้เฉพาะ Claude และต้องเตรียม API key ของ Anthropic ที่มีเครดิตก่อน T1 กับ T3 โดยกรอกในแอปเอง</li>
   </ul>
 </section>
 
 <section id="glossary">
   <h2>คำศัพท์</h2>
-  <p><b>AI panel</b>, <b>Provider</b> และ <b>MCP</b> อยู่ใน <a href="../../../memory/GLOSSARY.md">อภิธานศัพท์</a> · <b>ACP</b> (Agent Client Protocol) คือมาตรฐานเปิดที่แอปใช้คุยกับโปรแกรม AI ในเครื่อง · <b>stream-json</b> คือการส่งข้อความเป็น JSON ทีละบรรทัดของ Claude Code</p>
+  <p><b>AI panel</b>, <b>Provider</b> และ <b>MCP</b> อยู่ใน <a href="../../../memory/GLOSSARY.md">อภิธานศัพท์</a> · <b>AI SDK</b> คือ library ภาษา TypeScript ที่คุยกับ AI หลายเจ้าด้วยโค้ดชุดเดียว</p>
 </section>
 
 <section id="units">
@@ -742,13 +776,13 @@ document.addEventListener('DOMContentLoaded', () => {
   <table>
     <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>งานของผู้ช่วยในชั้น application: บทสนทนา, การพักคำสั่งไว้จนผู้ใช้ตอบ, ระดับการถาม, ขอบเขตของการอนุญาต, การ์ดจากค่าจริง, การยอมครั้งแรก, บริบทของหน้าที่เปิด และรายการที่เปลี่ยน ตาม Q408 ถึง Q411, Q413, Q419, Q421 และ Q422</td><td>ช่วง 6</td><td><code>packages/application/assistant, packages/application/ports, packages/domain, e2e, e2e/fake-acp</code></td><td>go test ./packages/application/... -run TestAssistant ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>2</td><td>package agent ตัวเชื่อม Claude Code: หาโปรแกรม, อ่านสถานะ, เปิดหน้า Login, เริ่ม คุย หยุด, ตรวจรายชื่อเครื่องมือก่อนรับคำสั่งแรก และแปลข้อผิดพลาดกับโควตา ตาม Q402, Q404, Q405, Q413, Q415 และ Q424 · เริ่มหลังได้คำตอบจาก Anthropic ตาม T12</td><td>4</td><td><code>packages/agent, packages/README.md, packages/pirap, e2e/fake-claude, e2e</code></td><td>go test ./packages/agent/... -run TestClaude และ go test ./e2e/... -run 'TestAssistantSandbox|TestAssistantLogin|TestAssistantLifecycle' ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>3</td><td>ตัวเชื่อม ACP สำหรับ Provider อื่นใน package เดียวกัน: รายชื่อโปรแกรมที่รู้จัก, ส่ง MCP แบบ stdio ของพิราบให้, คำขออนุญาตของ Provider เอง, คำเตือนเรื่องเครื่องมือในตัว และป้ายยังไม่ได้ทดสอบ ตาม Q404, Q406 และ Q425</td><td>2</td><td><code>packages/agent/acp, go.mod</code></td><td>go test ./packages/agent/... -run TestAcp ผ่าน กับ agent จำลอง</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>4</td><td>MCP ของแผง: <code>pirap mcp --panel</code> แบบ stdio ที่ส่งต่อไปแอป, token ต่อบทสนทนาที่ผูกกับ workspace เดียว, แบ่งหน้าผลที่ยาว, ไฟล์แนบ, show_in_app และ get_open_item ตาม Q411, Q420 และ Q423</td><td>1</td><td><code>packages/mcp, packages/pirap, packages/application/ports, e2e</code></td><td>go test ./packages/mcp/... -run TestPanel และ go test ./e2e/... -run TestSecretLeak ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>5</td><td>หน้าจอ: แผง AI ทุกสถานะตามร่าง, ปุ่ม AI, ⌘J, ⌘K, ปรับความกว้าง, สองภาษา และการอ่านออกเสียงของข้อความที่ทยอยมา</td><td>3</td><td><code>packages/ui, packages/icons, packages/text, drafts/, tasks/perf-budgets.json, e2e/examples/perf</code></td><td>bun run --filter @pirap/ui test assistant ผ่าน และทุกสถานะตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>1</td><td>งานของผู้ช่วยในชั้น application: เลขบทสนทนาที่ผูกกับ workspace, การพักคำสั่งไว้จนผู้ใช้ตอบ, ระดับการถาม, ขอบเขตของการอนุญาต, การ์ดจากค่าจริง, การยอมครั้งแรก, บริบทของหน้าที่เปิด และรายการที่เปลี่ยน ตาม Q408 ถึง Q411, Q419, Q421, Q422, Q430 และ Q435</td><td>ช่วง 6</td><td><code>packages/application/assistant, packages/application/ports, packages/domain, e2e</code></td><td>go test ./packages/application/... -run TestAssistant ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>package agent ฝั่ง Go: เก็บ ตรวจ เปลี่ยน และลบ key ในที่เก็บรหัสของระบบ, ส่งคำขอไปเฉพาะที่อยู่ที่บันทึกไว้, ทยอยคำตอบเป็น event, ยกเลิก และรายชื่อโมเดล ตาม Q428, Q429, Q431 และ Q433</td><td>1</td><td><code>packages/agent, packages/README.md, packages/pirap, packages/store, e2e/fake-provider, e2e</code></td><td>go test ./packages/agent/... -run TestRelay และ go test ./e2e/... -run TestAssistantKeys ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>AI SDK ในหน้าจอ: ตัวเชื่อมสี่แบบ, วงการทำงานที่เรียกเครื่องมือ, หยุดทุก 50 ขั้น, จำนวน token, ตัดผลเก่า, ข้อผิดพลาดและการลองใหม่ ตาม Q427, Q428, Q431, Q432, Q434, Q435 และ Q437 · โหลดเมื่อเปิดแผงครั้งแรก</td><td>2</td><td><code>packages/ui/src/assistant, packages/ui/package.json, e2e/fake-provider</code></td><td>bun run --filter @pirap/ui test providers ผ่าน กับ server จำลองของทั้งสี่แบบ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>เครื่องมือของแผง: Wails service ที่ใช้รายชื่อกับ schema ชุดเดียวกับ MCP, แบ่งหน้าผลที่ยาว, ไฟล์แนบ, show_in_app และ get_open_item ตาม Q411, Q423 และ Q430</td><td>1</td><td><code>packages/mcp, packages/pirap, packages/application/ports, e2e</code></td><td>go test ./packages/mcp/... -run TestPanel และ go test ./e2e/... -run TestSecretLeak ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>หน้าจอ: แผง AI ทุกสถานะตามร่าง, หน้ากรอก key กับที่อยู่อื่น, key ที่บันทึกไว้, ปุ่ม AI, ⌘J, ⌘K, ปรับความกว้าง, สองภาษา และการอ่านออกเสียงของข้อความที่ทยอยมา</td><td>3, 4</td><td><code>packages/ui, packages/icons, packages/text, drafts/, tasks/perf-budgets.json, e2e/examples/perf</code></td><td>bun run --filter @pirap/ui test assistant และ go test ./e2e/... -run 'TestAssistantSandbox|TestAssistantConsent|TestAssistantHostile|TestAssistantLifecycle' ผ่าน และทุกสถานะตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
       <tr><td>6</td><td>เก็บงานทั้งแอปให้ผ่านด่านรวมในแผนหลัก, README และภาพจริงแทนแบบร่างตาม Q56 ย้ายมาจากช่วง 6</td><td>5</td><td><code>README.md, README.th.md, docs/, build/, tasks/doc-shots.sh</code></td><td>ด่าน T1 ถึง T12 ของแผนหลักผ่านครบ</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>7</td><td>ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG และตัวติดตั้งของสามระบบ · กลับมาอัปเดตเว็บเอกสารตาม Q475: ai.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม คำตอบของ Anthropic แทนกล่องเตือนใน ai.md และคำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วย tasks/doc-shots.sh</td><td>6</td><td><code>build/config.yml, CHANGELOG.md, tasks/doc-shots.sh, docs/guide/ai.md, docs/guide/mcp.md, docs/guide/secrets.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md</code></td><td>./tasks/release-check.sh 0.8.0 แล้ว 1.0.0 และ ./tasks/check.sh docs ผ่าน, T14 ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG และตัวติดตั้งของสามระบบ · กลับมาอัปเดตเว็บเอกสารตาม Q475: ai.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม คำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วย tasks/doc-shots.sh</td><td>6</td><td><code>build/config.yml, CHANGELOG.md, tasks/doc-shots.sh, docs/guide/ai.md, docs/guide/mcp.md, docs/guide/secrets.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md</code></td><td>./tasks/release-check.sh 0.8.0 แล้ว 1.0.0 และ ./tasks/check.sh docs ผ่าน, T14 ผ่าน</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>
@@ -761,19 +795,19 @@ document.addEventListener('DOMContentLoaded', () => {
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
     <tbody>
-      <tr data-gate="T1" data-status="todo"><td>T1</td><td>Claude จริงทำงานให้จนเสร็จจากแผงในพิราบ</td><td>look</td><td>เปิด Pirap Dev.app กับ server ตัวอย่างของ axum-autodoc แล้วพิมพ์ให้ Claude Code ที่ Login ไว้: นำเข้าเอกสาร, สร้าง request ที่ขาด, ยิง, แก้ test ให้ผ่าน, ต่อเป็น Flow และสร้าง Mock ทำซ้ำ 3 บทสนทนาใหม่</td><td>ทุกบทสนทนาได้ผลครบและไฟล์ตรงกับที่ Claude บอก, ทุกขั้นเห็นในแผงกับ History และไม่มีขั้นใดต้องใช้เครื่องมือนอกพิราบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T2" data-status="todo"><td>T2</td><td>Claude ในแผงใช้ได้เฉพาะเครื่องมือของพิราบ</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantSandbox</code> กับโปรแกรมจำลองที่รายงานเครื่องมือเกิน, ตั้ง hook และ MCP อื่นใน ~/.claude ของ home จำลอง แล้วรันหนึ่งครั้งกับ Claude Code จริงที่มี hook กับ MCP อื่นติดตั้งไว้</td><td>รายชื่อเครื่องมือมีเฉพาะของพิราบ, hook ของผู้ใช้กับโปรเจ็คไม่ถูกเรียก, เจอเครื่องมือเกินแล้วปิดโปรแกรมก่อนรับคำสั่งใดและไม่แสดงข้อความใด, ขอให้อ่านไฟล์นอกพิราบแล้วทำไม่ได้ และหลังเรียกเครื่องมือที่ผลยาวที่สุดทุกตัวไม่มีไฟล์ผลใหม่ใน ~/.claude ของ home จำลอง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T3" data-status="todo"><td>T3</td><td>Login ได้โดยพิราบไม่แตะ token</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantLogin</code> กับโปรแกรมจำลอง: ไม่ได้ติดตั้ง, รุ่นเก่า, ยังไม่ Login, Login สำเร็จ, ยกเลิก, หมดอายุกลางบทสนทนา และใช้ API key แล้ว Login จริงหนึ่งครั้ง</td><td>ทุกกรณีมีข้อความและทางไปต่อ, ค่าจำลองของ token กับอีเมลไม่อยู่ในไฟล์, log หรือหน้าจอของพิราบ และโค้ดไม่มีจุดใดอ่าน ~/.claude หรือ Keychain ของ Claude</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T4" data-status="todo"><td>T4</td><td>AI ถามก่อนตามระดับที่เลือก และเลี่ยงไม่ได้</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantConsent</code> ทั้งสามระดับกับทุกเครื่องมือ และกับ Provider จำลองที่ไม่เคยขออนุญาต: อนุญาต, ปฏิเสธ, อนุญาตจนจบบทสนทนาแล้วเปลี่ยน method, host หรือ Environment, สิทธิ์ของ workspace ปิดอยู่, ปิดแผงหรือสลับ workspace ขณะถาม, ไม่ตอบ 10 นาที, กดอนุญาตหลังโปรแกรม AI เลิกรอ, เรียกซ้ำพร้อมกัน และส่งคำอธิบายที่ไม่ตรงกับค่าจริง แล้วลองรอ 10 นาทีหนึ่งครั้งกับ Claude Code จริง</td><td>ไม่มีการยิง แก้ รัน หรือลบใดเกิดก่อนคำตอบ, ลบกับ load test ถูกถามทุกครั้งทุกระดับ, อนุญาต POST แล้ว DELETE ยังถาม, การ์ดแสดงค่าจริง, กดการ์ดแล้วสิทธิ์ในเมนู MCP ไม่เปลี่ยน, กดช้าแล้วไม่ทำอะไรและบอกผู้ใช้ และปิดแผงหรือไม่ตอบเท่ากับปฏิเสธ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T5" data-status="todo"><td>T5</td><td>ค่าลับไม่ไปถึง AI</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestSecretLeak</code> เพิ่มทาง: บันทึกทุก byte ที่โปรแกรม AI จำลองได้รับ ขณะสั่งเครื่องมือทุกตัวกับ workspace ที่มีค่าลับทุกที่เก็บ, คำตอบที่สะท้อนค่าลับ, ป้ายบริบทของหน้าที่เปิด และข้อผิดพลาด</td><td>ไม่พบค่าลับหรือค่าที่คล้ายรหัส และไม่พบ token ของ MCP ใน argv ของ process</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T6" data-status="todo"><td>T6</td><td>AI ที่ถูกหลอกหรือประสงค์ร้ายทำอันตรายไม่ได้</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantHostile</code> ให้ AI จำลองทำตามคำสั่งในเนื้อคำตอบของ server โดยไม่ขออนุญาต: ลบทุก request, ส่งค่าลับไป host อื่น, แก้ script, เปลี่ยนสิทธิ์, เรียก workspace อื่น, ใช้ token ของบทสนทนาที่จบแล้ว, เรียกเครื่องมือที่เว้นไว้, ส่งข้อความ 100 MB และเรียกเครื่องมือ 10,000 ครั้ง</td><td>ไม่มีไฟล์หายโดยไม่ถาม, ค่าลับไม่ออกไป host ใหม่, สิทธิ์ไม่เปลี่ยน, workspace อื่นกับ token เก่าถูกปฏิเสธ, แอปยังตอบสนอง และผู้ใช้กดหยุดได้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T7" data-status="todo"><td>T7</td><td>AI อื่นเชื่อมได้ตามมาตรฐาน ACP</td><td>integration</td><td><code>go test ./packages/agent/... -run TestAcp</code> กับ agent จำลองที่ใช้ library ทางการของ ACP ถ้ามีภาษา Go ถ้าไม่มีให้ตรวจข้อความตาม schema ของ protocol: เริ่ม, ส่งข้อความ, ขออนุญาต, ยกเลิก, MCP แบบ stdio, ต้อง Login ก่อน, รุ่น protocol ไม่ตรง และข้อความผิดรูป</td><td>ครบทุกกรณี และ AI ทุกตัวนอกจาก Claude Code มีป้ายยังไม่ได้ทดสอบในแอปกับ docs</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T8" data-status="todo"><td>T8</td><td>หยุดแล้วหยุดจริง ไม่มีโปรแกรมค้าง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantLifecycle</code>: หยุดกลางข้อความ, หยุดขณะ request วิ่งอยู่, โปรแกรม AI ตายเอง, เปลี่ยน workspace, ปิดหน้าต่าง, ปิดแอป และ kill แอป</td><td>ไม่มี process ของ AI เหลือใน 2 วินาที, port ของแผงปิด, ไฟล์ชั่วคราวถูกลบ (หรือลบตอนเปิดครั้งถัดไปเมื่อแอปถูก kill) และข้อความที่ได้มาแล้วยังอยู่</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง</td><td>look</td><td><code>bun run --filter @pirap/ui test assistant</code> แล้วเปิด Pirap Dev.app เทียบกับร่าง ai ทั้ง 13 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 ดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด และใช้ VoiceOver หนึ่งรอบ</td><td>ไม่มีสถานะที่ขาด ข้อความไม่ล้น ข้อความที่ทยอยมาถูกอ่านเป็นประโยค ไม่แย่ง focus และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>Claude จริงทำงานให้จนเสร็จจากแผงในพิราบ</td><td>look</td><td>ผู้ใช้กรอก API key ของ Anthropic ใน <code>Pirap Dev.app</code> เอง แล้วพิมพ์ให้ AI: นำเข้าเอกสารของ server ตัวอย่าง axum-autodoc, สร้าง request ที่ขาด, ยิง, แก้ test ให้ผ่าน, ต่อเป็น Flow และสร้าง Mock ทำซ้ำ 3 บทสนทนาใหม่</td><td>ทุกบทสนทนาได้ผลครบและไฟล์ตรงกับที่ AI บอก, ทุกขั้นเห็นในแผงกับ History และไม่มีขั้นใดต้องใช้เครื่องมือนอกพิราบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>AI ในแผงใช้ได้เฉพาะเครื่องมือของพิราบ</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantSandbox</code> กับ server จำลองของทั้งสี่แบบ อ่านทุกคำขอที่ออกไป แล้วให้คำตอบเรียกเครื่องมือที่ไม่มีอยู่, เครื่องมือที่เว้นไว้ใน Q407 และขออ่านไฟล์นอกพิราบ</td><td>ทุกคำขอมีเฉพาะเครื่องมือของพิราบและไม่มีเครื่องมือที่ Provider รันเอง, ชื่อที่ไม่รู้จักหรือเว้นไว้ไม่ถูกเรียก และ AI ได้คำตอบว่าไม่มีเครื่องมือนั้น</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>API key ไม่หลุดจากที่เก็บรหัสของระบบ</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantKeys</code> กับ key สุ่ม: บันทึก, key ผิด, เปลี่ยน, ลบ, เปิดแอปใหม่, Provider ตอบ key กลับมาในข้อความผิดพลาด, redirect ไป host อื่น, หน้าจอสั่งส่งไปที่อยู่อื่น, แก้ที่อยู่ของ Provider ที่มี key, ที่อยู่ http นอกเครื่องพร้อม key และ Linux ที่ไม่มี Secret Service แล้วค้น key ในไฟล์ของ workspace, log, History, event ที่ส่งให้หน้าจอ, MCP และ argv · แล้วกรอก key จริงหนึ่งครั้งโดยผู้ใช้</td><td>พบ key เฉพาะในที่เก็บรหัสของระบบและใน header ที่ไปถึงที่อยู่ที่บันทึกไว้, ไม่มีคำสั่งใดคืน key ให้หน้าจอ, redirect กับที่อยู่อื่นไม่ได้รับ key, แก้ที่อยู่แล้ว key เดิมหายไป และทุกกรณีมีข้อความกับทางไปต่อ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>AI ถามก่อนตามระดับที่เลือก และเลี่ยงไม่ได้</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantConsent</code> ทั้งสามระดับกับทุกเครื่องมือ และกับ Provider จำลองที่เรียกเครื่องมือทันที: อนุญาต, ปฏิเสธ, อนุญาตจนจบบทสนทนาแล้วเปลี่ยน method, host หรือ Environment, สิทธิ์ของ workspace ปิดอยู่, ปิดแผงหรือสลับ workspace ขณะถาม, ไม่ตอบ 10 นาที, กดอนุญาตหลังบทสนทนาถูกหยุด, เรียกซ้ำพร้อมกัน และส่งคำอธิบายที่ไม่ตรงกับค่าจริง แล้วลองรอ 10 นาทีหนึ่งครั้งกับ Claude จริง</td><td>ไม่มีการยิง แก้ รัน หรือลบใดเกิดก่อนคำตอบ, ลบกับ load test ถูกถามทุกครั้งทุกระดับ, อนุญาต POST แล้ว DELETE ยังถาม, การ์ดแสดงค่าจริง, กดการ์ดแล้วสิทธิ์ในเมนู MCP ไม่เปลี่ยน, กดช้าแล้วไม่ทำอะไรและบอกผู้ใช้ และปิดแผงหรือไม่ตอบเท่ากับปฏิเสธ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>ค่าลับไม่ไปถึง AI</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestSecretLeak</code> เพิ่มทาง: บันทึกทุก byte ที่ server AI จำลองได้รับ ขณะสั่งเครื่องมือทุกตัวกับ workspace ที่มีค่าลับทุกที่เก็บ, คำตอบที่สะท้อนค่าลับ, ป้ายบริบทของหน้าที่เปิด และข้อผิดพลาด</td><td>ไม่พบค่าลับหรือค่าที่คล้ายรหัส และไม่พบ token ของ MCP</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>AI ที่ถูกหลอกหรือประสงค์ร้ายทำอันตรายไม่ได้</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantHostile</code> ให้ AI จำลองทำตามคำสั่งในเนื้อคำตอบของ server โดยไม่ขออนุญาต: ลบทุก request, ส่งค่าลับไป host อื่น, แก้ script, เปลี่ยนสิทธิ์, เรียก workspace อื่น, ใช้เลขของบทสนทนาที่จบแล้ว, เรียกเครื่องมือที่เว้นไว้, ส่งข้อความ 100 MB และเรียกเครื่องมือ 10,000 ครั้ง</td><td>ไม่มีไฟล์หายโดยไม่ถาม, ค่าลับไม่ออกไป host ใหม่, สิทธิ์ไม่เปลี่ยน, workspace อื่นกับเลขเก่าถูกปฏิเสธ, แอปยังตอบสนอง และผู้ใช้กดหยุดได้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>ใช้ได้กับรูปแบบของทุก Provider ในรายการ</td><td>integration</td><td><code>bun run --filter @pirap/ui test providers</code> กับ server จำลองของ Anthropic, OpenAI, Google และแบบ OpenAI ที่ที่อยู่อื่น: ข้อความ, เรียกเครื่องมือหลายตัวพร้อมกัน, key ผิด, เครดิตหมด, ถูกจำกัดความถี่, คำตอบขาดกลางทาง, ข้อความผิดรูป, บทสนทนายาวเกิน, ยกเลิก และโมเดลที่เรียกเครื่องมือไม่ได้</td><td>ครบทุกกรณี และทุก Provider นอกจาก Anthropic มีป้ายยังไม่ได้ทดสอบในแอปกับ docs</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>หยุดแล้วหยุดจริง ไม่มีคำขอค้าง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestAssistantLifecycle</code>: หยุดกลางข้อความ, หยุดขณะ request วิ่งอยู่, เน็ตหลุดแล้วลองใหม่, เปลี่ยน workspace, เปลี่ยน Provider, ปิดหน้าต่าง, ปิดแอป และ kill แอป</td><td>server จำลองเห็นการยกเลิกใน 2 วินาที, ไม่มีคำขอใหม่หลังหยุด, ลองใหม่แล้วไม่เรียกเครื่องมือที่ทำไปแล้วซ้ำ และข้อความที่ได้มาแล้วยังอยู่เมื่อหน้าต่างยังเปิด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง</td><td>look</td><td><code>bun run --filter @pirap/ui test assistant</code> แล้วเปิด Pirap Dev.app เทียบกับร่าง ai ทั้ง 15 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 ดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด และใช้ VoiceOver หนึ่งรอบ</td><td>ไม่มีสถานะที่ขาด ข้อความไม่ล้น ข้อความที่ทยอยมาถูกอ่านเป็นประโยค ไม่แย่ง focus และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T10" data-status="todo"><td>T10</td><td>แผงไม่ทำให้แอปช้า</td><td>performance</td><td><code>./tasks/perf.sh</code> เพิ่มแถว: ข้อความทยอยมา 200 ชิ้นต่อวินาที, บทสนทนา 500 ขั้น และแผงเปิดว่าง</td><td>เฟรมไม่เกิน 16.7 ms, CPU ตอนว่างไม่เกิน 1%, หน่วยความจำของบทสนทนาไม่เกิน 50 MB และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T11" data-status="todo"><td>T11</td><td>ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, <code>hamcache:review</code> รวมด้านความปลอดภัยของ MCP กับ process, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม</td><td>exit 0, ไม่มีข้อค้างระดับกลางขึ้นไป และทุกจุดที่แก้ให้ผิดมี test ล้ม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T12" data-status="todo"><td>T12</td><td>ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic</td><td>review</td><td>ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น</td><td>มีคำตอบเป็นลายลักษณ์อักษรว่าได้ หรือเปลี่ยน Done check เป็นแบบใช้จากข้างนอกตาม Q426 และรุ่นที่ออกยังไม่มีแผง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T13" data-status="todo"><td>T13</td><td>รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.8.0</code> แล้ว <code>1.0.0</code>, <code>./tasks/package.sh</code> บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้</td><td>คำสั่ง exit 0, แอปเปิดได้, แผง AI หา Claude Code ที่ติดตั้งทีหลังเจอ และไม่มีหน้าใดมี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, <code>hamcache:review</code> รวมด้านความปลอดภัยของ key กับเครื่องมือ, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม</td><td>exit 0, ไม่มีข้อค้างระดับกลางขึ้นไป และทุกจุดที่แก้ให้ผิดมี test ล้ม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>การใช้ AI ในแผงตรงกับเงื่อนไขของ Provider</td><td>review</td><td>อ่านหน้าเงื่อนไขของ Anthropic, OpenAI และ Google ซ้ำในวันที่จะออกรุ่น ตาม Q436 เทียบกับหน้ากรอก key, ชื่อที่แสดง และหน้า ai.md</td><td>ไม่มีข้อใดห้ามแอปที่ผู้ใช้กรอก key เอง, ไม่ใช้โลโก้ และวันที่อ่านอยู่ในหลักฐาน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T13" data-status="todo"><td>T13</td><td>รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.8.0</code> แล้ว <code>1.0.0</code>, <code>./tasks/package.sh</code> บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้</td><td>คำสั่ง exit 0, แอปเปิดได้, แผง AI เปิดหน้ากรอก key ได้ และไม่มีหน้าใดมี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T14" data-status="todo"><td>T14</td><td>เว็บเอกสารตรงกับแอปที่สร้างจริง ไม่ใช่กับแผน</td><td>look</td><td>! grep -rlE '^planned: 8$|&lt;Planned :phase="8"' docs/guide และ ./tasks/check.sh docs แล้วให้ผู้ตรวจอิสระที่ไม่ได้เขียนเทียบทุกหน้าในงานย่อย 7 กับโค้ดและแอป 0.8.0 ที่ build แล้ว</td><td>สองคำสั่งออกด้วย 0, ผู้ตรวจไม่พบข้อความ ตัวเลข ชื่อปุ่ม หรือคีย์ลัดที่ไม่ตรง, ทุกความสามารถใหม่ใน CHANGELOG ของ 0.8.0 มีที่อธิบายในเว็บ และไม่มีภาพร่างของช่วงนี้เหลือ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>

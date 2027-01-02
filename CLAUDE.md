@@ -27,11 +27,11 @@ Code will go in `packages/`, `e2e/` and `build/`, as `.hamcache/memory/folder-st
 
 ## Rules
 
-- The owner chose Go, Wails v3, React, TypeScript, Base UI with Tailwind CSS, Monaco, Sobek, golangci-lint, oxlint and oxfmt. Every other tool is a proposal until the owner picks it.
+- The owner chose Go, Wails v3, React, TypeScript, Base UI with Tailwind CSS, Monaco, Sobek, AI SDK, golangci-lint, oxlint and oxfmt. Every other tool is a proposal until the owner picks it.
 - Hexagonal Architecture: `packages/domain` must not call UI, network or file code, `packages/application` must not depend on an adapter, and the UI reaches Go only through Wails services.
 - A page that Pirap did not write never goes in an iframe of the main window: Wails lets an embedded iframe reach the bound Go methods.
 - Every release is built for macOS, Windows and Linux. Gates must pass on macOS. On Windows and Linux, CI builds, installs, opens and tests the app; a failed build blocks the release, and a failed test goes on the Install page as a known problem. Nobody tries those two by hand, so they rely on the community. Code for one system goes in an adapter, and a file name, path or key that works on only one of them is a bug.
-- Secret values live only in `*.secret` files, which stay out of git. They must never appear in history, logs, drafts, exports or MCP answers.
+- Secret values live only in `*.secret` files, which stay out of git. They must never appear in history, logs, drafts, exports or MCP answers. The keys of the app itself, which are the MCP token and the API keys of AI providers, live in the credential store of the system, or in the fallback file of Q945 and Q429, never in the workspace.
 - Values set by scripts live in `*.local`, which stays out of git. They go into YAML only when the user saves them to the Environment.
 - Pirap writes to the workspace's git only when the user presses git init, switch branch, stage, unstage or Commit. Never push, force a switch, amend, skip a hook, or overwrite files the user has edited.
 - NFT in this project means Non-Functional Test.
