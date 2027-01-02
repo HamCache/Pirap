@@ -282,11 +282,14 @@ func measureStates(ctx context.Context, binary string) ([]bench.AppState, error)
 		return nil, err
 	}
 	defer letSleep()
-	views := []struct{ name, page string }{
-		{"empty view", "about:blank"},
-		{"request view", "/?view=request"},
-		{"editor view", "/?view=editor"},
-		{"canvas view", "/?view=canvas"},
+	views := []struct {
+		name, page string
+		limit      bench.Bytes
+	}{
+		{"empty view", "about:blank", bench.MemoryLimit},
+		{"request view", "/?view=request", bench.MemoryLimit},
+		{"editor view", "/?view=editor", bench.EditorMemoryLimit},
+		{"canvas view", "/?view=canvas", bench.MemoryLimit},
 	}
 	var states []bench.AppState
 	for _, view := range views {
@@ -294,7 +297,7 @@ func measureStates(ctx context.Context, binary string) ([]bench.AppState, error)
 		if err != nil {
 			return nil, fmt.Errorf("measure the %s: %w", view.name, err)
 		}
-		state := bench.AppState{Name: view.name, Processes: processes}
+		state := bench.AppState{Name: view.name, Limit: view.limit, Processes: processes}
 		fmt.Printf("memory, %s: %s\n", state.Name, state.Total())
 		for _, process := range state.Processes {
 			fmt.Printf("  %6d %-40s %s\n", process.PID, strings.TrimSpace(process.Name), process.Footprint)

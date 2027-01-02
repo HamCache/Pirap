@@ -1,7 +1,7 @@
 import "monaco-editor/editor/contrib/suggest/browser/suggestController.js";
 import { editor, Uri } from "monaco-editor/editor/editor.api.js";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
-import { getJavaScriptWorker, javascriptDefaults } from "monaco-editor/languages/features/typescript/register.js";
+import { getJavaScriptWorker, javascriptDefaults, ScriptTarget } from "monaco-editor/languages/features/typescript/register.js";
 import TypeScriptWorker from "monaco-editor/languages/features/typescript/ts.worker.js?worker";
 import pmTypes from "./pm.d.ts.txt?raw";
 import "monaco-editor/features/bracketMatching/register.js";
@@ -22,6 +22,7 @@ self.MonacoEnvironment = {
   getWorker: (_workerId, label) => (label === "javascript" ? new TypeScriptWorker() : new EditorWorker()),
 };
 
+javascriptDefaults.setCompilerOptions({ target: ScriptTarget.ESNext, lib: ["es2023"], allowJs: true, allowNonTsExtensions: true });
 javascriptDefaults.addExtraLib(pmTypes, "file:///pm.d.ts");
 
 const readColors = () => {
@@ -108,6 +109,10 @@ const createScriptEditor = (host: HTMLElement) => {
     theme: THEME,
     ariaLabel: "Script",
     automaticLayout: true,
+    disableLayerHinting: true,
+    overviewRulerLanes: 0,
+    overviewRulerBorder: false,
+    hideCursorInOverviewRuler: true,
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"),
     fontSize: 13,
     minimap: { enabled: false },

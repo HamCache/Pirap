@@ -20,9 +20,10 @@ const (
 	FrameShareFloor = 0.8
 	MotionFloor     = Pixels(200)
 
-	MemoryLimit  = 300 * Megabyte
-	RebuildLimit = 10 * time.Second
-	DiskLimit    = 2 * Gigabyte
+	MemoryLimit       = 300 * Megabyte
+	EditorMemoryLimit = 400 * Megabyte
+	RebuildLimit      = 10 * time.Second
+	DiskLimit         = 2 * Gigabyte
 )
 
 type Bytes int64
@@ -158,6 +159,7 @@ type Process struct {
 
 type AppState struct {
 	Name      string
+	Limit     Bytes
 	Processes []Process
 }
 
@@ -289,32 +291,43 @@ func JudgeSmoothness(run Run) Verdict {
 }
 
 func JudgeUsage(usage Usage) Verdict {
-	memory := Check{
-		Name:    "memory of every process, one window open",
-		Value:   ErrMemoryNotMeasured.Error(),
-		Limit:   "at most " + MemoryLimit.String(),
-		Outcome: NotMeasured,
-	}
-	if len(usage.States) > 0 {
-		highest := slices.MaxFunc(usage.States, func(a, b AppState) int { return int(a.Total() - b.Total()) })
-		memory.Value = fmt.Sprintf("%s in the %s", highest.Total(), highest.Name)
-		memory.Outcome = outcomeOf(highest.Total() <= MemoryLimit, OverLimit)
-	}
-	return Verdict{Checks: []Check{
-		memory,
-		{
+	checks := memoryChecks(usage.States)
+	checks = append(checks,
+		Check{
 			Name:    "rebuild after one Go file changed",
 			Value:   formatSeconds(usage.Rebuild),
 			Limit:   "at most " + formatSeconds(RebuildLimit),
 			Outcome: outcomeOf(usage.Rebuild <= RebuildLimit, OverLimit),
 		},
-		{
+		Check{
 			Name:    "disk of the lab, node_modules and build output",
 			Value:   usage.Disk.String(),
 			Limit:   "at most " + DiskLimit.String(),
 			Outcome: outcomeOf(usage.Disk <= DiskLimit, OverLimit),
 		},
-	}}
+	)
+	return Verdict{Checks: checks}
+}
+
+func memoryChecks(states []AppState) []Check {
+	if len(states) == 0 {
+		return []Check{{
+			Name:    "memory of every process, one window open",
+			Value:   ErrMemoryNotMeasured.Error(),
+			Limit:   "at most " + MemoryLimit.String(),
+			Outcome: NotMeasured,
+		}}
+	}
+	checks := make([]Check, 0, len(states))
+	for _, state := range states {
+		checks = append(checks, Check{
+			Name:    "memory of every process, " + state.Name,
+			Value:   state.Total().String(),
+			Limit:   "at most " + state.Limit.String(),
+			Outcome: outcomeOf(state.Total() <= state.Limit, OverLimit),
+		})
+	}
+	return checks
 }
 
 func outcomeOf(held bool, otherwise Outcome) Outcome {

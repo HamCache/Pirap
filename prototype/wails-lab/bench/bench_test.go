@@ -59,11 +59,14 @@ func TestJudgeSmoothness(t *testing.T) {
 
 func TestJudgeUsage(t *testing.T) {
 	stateOf := func(footprints ...Bytes) AppState {
-		state := AppState{Name: "view"}
+		state := AppState{Name: "view", Limit: MemoryLimit}
 		for _, footprint := range footprints {
 			state.Processes = append(state.Processes, Process{Footprint: footprint})
 		}
 		return state
+	}
+	editorOf := func(footprint Bytes) AppState {
+		return AppState{Name: "editor", Limit: EditorMemoryLimit, Processes: []Process{{Footprint: footprint}}}
 	}
 	tests := []struct {
 		name  string
@@ -72,6 +75,9 @@ func TestJudgeUsage(t *testing.T) {
 	}{
 		{"every number at its limit", Usage{[]AppState{stateOf(100*Megabyte, 200*Megabyte)}, RebuildLimit, DiskLimit}, Passed},
 		{"processes over the memory limit together", Usage{[]AppState{stateOf(Megabyte), stateOf(200*Megabyte, 101*Megabyte)}, time.Second, Gigabyte}, OverLimit},
+		{"editor at its own limit", Usage{[]AppState{stateOf(Megabyte), editorOf(EditorMemoryLimit)}, time.Second, Gigabyte}, Passed},
+		{"editor over its own limit", Usage{[]AppState{stateOf(Megabyte), editorOf(EditorMemoryLimit + 1)}, time.Second, Gigabyte}, OverLimit},
+		{"another view over its limit beside a larger editor", Usage{[]AppState{stateOf(MemoryLimit + 1), editorOf(EditorMemoryLimit)}, time.Second, Gigabyte}, OverLimit},
 		{"slow rebuild", Usage{[]AppState{stateOf(Megabyte)}, RebuildLimit + 1, Gigabyte}, OverLimit},
 		{"too much disk", Usage{[]AppState{stateOf(Megabyte)}, time.Second, DiskLimit + 1}, OverLimit},
 		{"memory not measured", Usage{nil, time.Second, Gigabyte}, NotMeasured},

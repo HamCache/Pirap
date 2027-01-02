@@ -15,16 +15,24 @@ After `ที่`, one Backspace removes the tone mark, the next the vowel, the 
 
 ## Size of the built files, in bytes
 
-| File | Raw | gzip -9 |
+| File | Raw | gzip |
 | --- | --- | --- |
-| ScriptEditor.js | 3,421,166 | 861,332 |
-| ScriptEditor.css | 164,804 | 23,623 |
-| tsMode.js | 635,064 | 159,645 |
-| tsMode.css | 25,946 | 4,931 |
-| javascript.js | 5,268 | 2,041 |
-| ts.worker.js | 6,956,795 | 1,485,594 |
-| editor.worker.js (not requested on open) | 340,981 | 98,556 |
-| codicon.ttf | 154,520 | 75,832 |
+| ScriptEditor.js | 3,422,000 | 874,000 |
+| ts.worker.js | 3,974,000 | 1,075,000 |
+| tsMode.js | 635,000 | 160,000 |
+| editor.worker.js (not requested on open) | 341,000 | 99,000 |
+| CSS and codicon.ttf | 345,000 | 104,000 |
+
+## Memory of the whole app in the real window, display awake
+
+| Editor view | Total |
+| --- | --- |
+| As Monaco comes | 415 to 445 MB |
+| Without the types of the browser (`lib.dom` and friends) and the comments of the language types in the worker, and with every letter of the bundle in ASCII | about 340 MB |
+| The same with `disableLayerHinting` and no overview ruler | 310 to 326 MB |
+| Monaco without the TypeScript worker | 275 MB |
+
+A focused text field alone adds about 47 MB in WebKit's GPU process, with or without Monaco. A sleeping display hides about 150 MB, so measure with the display awake.
 
 ## Time to ready
 
