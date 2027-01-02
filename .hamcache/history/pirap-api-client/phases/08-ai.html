@@ -387,7 +387,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <p class="lead">เลือก AI ที่มีอยู่ในเครื่องแล้วคุยกับมันในพิราบได้เลย AI สั่งพิราบได้ทุกอย่างที่คุณอนุญาตผ่าน MCP คุณเห็นทุกขั้นและหยุดได้ตลอด</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
   <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/08-ai.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 5 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
-  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/13</b></p>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/14</b></p>
   <div class="frame">
     <div><b>Goal</b><span>ผู้ใช้พิมพ์สิ่งที่อยากได้ในพิราบ แล้ว AI ที่เลือกไว้ทำงานให้จนเสร็จผ่าน MCP ของพิราบ โดยพิราบไม่เก็บบัญชีหรือ token ของ AI</span></div>
     <div><b>Smallest change</b><span>แผง AI ด้านขวา, package ใหม่ชื่อ agent ที่คุยกับโปรแกรม AI ในเครื่อง, การขออนุมัติ และงานเก็บท้ายก่อน 1.0.0 ที่ย้ายมาจากช่วง 6</span></div>
@@ -436,7 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
 - MCP ของแผง: pirap mcp --panel แบบ stdio ที่ส่งต่อไปแอป, token ต่อบทสนทนาที่ผูกกับ workspace เดียว, แบ่งหน้าผลที่ยาว, ไฟล์แนบ, show_in_app และ get_open_item ตาม Q411, Q420 และ Q423: packages/mcp, packages/pirap/src, packages/application/src/ports, e2e/tests/secret_leak.rs
 - หน้าจอ: แผง AI ทุกสถานะตามร่าง, ปุ่ม AI, ⌘J, ⌘K, ปรับความกว้าง, สองภาษา และการอ่านออกเสียงของข้อความที่ทยอยมา: packages/ui, packages/icons, packages/text, drafts/, tasks/perf-budgets.json, e2e/examples/perf
 - เก็บงานทั้งแอปให้ผ่านด่านรวมในแผนหลัก, README และภาพจริงแทนแบบร่างตาม Q56 ย้ายมาจากช่วง 6: README.md, README.th.md, docs/, packaging/, tasks/doc-shots.sh
-- ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG, DMG, หน้า docs ใหม่ ai.md, คำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI และตารางรุ่น: Cargo.toml, CHANGELOG.md, docs/, README.md, README.th.md
+- ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG และ DMG · กลับมาอัปเดตเว็บเอกสารตาม Q475: ai.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม คำตอบของ Anthropic แทนกล่องเตือนใน ai.md และคำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วย tasks/doc-shots.sh: Cargo.toml, CHANGELOG.md, tasks/doc-shots.sh, docs/guide/ai.md, docs/guide/mcp.md, docs/guide/secrets.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md
 
 การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
 - T1 Claude จริงทำงานให้จนเสร็จจากแผงในพิราบ: เปิด Pirap Dev.app กับ server ตัวอย่างของ axum-autodoc แล้วพิมพ์ให้ Claude Code ที่ Login ไว้: นำเข้าเอกสาร, สร้าง request ที่ขาด, ยิง, แก้ test ให้ผ่าน, ต่อเป็น Flow และสร้าง Mock ทำซ้ำ 3 บทสนทนาใหม่ (todo)
@@ -452,6 +452,7 @@ document.addEventListener('DOMContentLoaded', () => {
 - T11 ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ: ./tasks/check.sh, hamcache:review รวมด้านความปลอดภัยของ MCP กับ process, comments.py --check และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม (todo)
 - T12 ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic: ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น (todo)
 - T13 รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้: ./tasks/release-check.sh 0.8.0 แล้ว 1.0.0, ./tasks/package-dmg.sh แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้ (todo)
+- T14 เว็บเอกสารตรงกับแอปที่สร้างจริง ไม่ใช่กับแผน: ! grep -rlE '^planned: 8$|&lt;Planned :phase="8"' docs/guide และ ./tasks/check.sh docs แล้วให้ผู้ตรวจอิสระที่ไม่ได้เขียนเทียบทุกหน้าในงานย่อย 7 กับโค้ดและแอป 0.8.0 ที่ build แล้ว (todo)
 
 คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
 1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
@@ -752,7 +753,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr><td>4</td><td>MCP ของแผง: <code>pirap mcp --panel</code> แบบ stdio ที่ส่งต่อไปแอป, token ต่อบทสนทนาที่ผูกกับ workspace เดียว, แบ่งหน้าผลที่ยาว, ไฟล์แนบ, show_in_app และ get_open_item ตาม Q411, Q420 และ Q423</td><td>1</td><td><code>packages/mcp, packages/pirap/src, packages/application/src/ports, e2e/tests/secret_leak.rs</code></td><td>cargo test -p pirap-mcp --test panel และ secret_leak ผ่าน</td><td><span class="badge">todo</span></td></tr>
       <tr><td>5</td><td>หน้าจอ: แผง AI ทุกสถานะตามร่าง, ปุ่ม AI, ⌘J, ⌘K, ปรับความกว้าง, สองภาษา และการอ่านออกเสียงของข้อความที่ทยอยมา</td><td>3</td><td><code>packages/ui, packages/icons, packages/text, drafts/, tasks/perf-budgets.json, e2e/examples/perf</code></td><td>cargo test -p pirap-ui --test assistant ผ่าน และทุกสถานะตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
       <tr><td>6</td><td>เก็บงานทั้งแอปให้ผ่านด่านรวมในแผนหลัก, README และภาพจริงแทนแบบร่างตาม Q56 ย้ายมาจากช่วง 6</td><td>5</td><td><code>README.md, README.th.md, docs/, packaging/, tasks/doc-shots.sh</code></td><td>ด่าน T1 ถึง T11 ของแผนหลักผ่านครบ</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>7</td><td>ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG, DMG, หน้า docs ใหม่ <code>ai.md</code>, คำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI และตารางรุ่น</td><td>6</td><td><code>Cargo.toml, CHANGELOG.md, docs/, README.md, README.th.md</code></td><td>./tasks/release-check.sh 0.8.0 แล้ว 1.0.0 และ ./tasks/check.sh docs ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG และ DMG · กลับมาอัปเดตเว็บเอกสารตาม Q475: ai.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม คำตอบของ Anthropic แทนกล่องเตือนใน ai.md และคำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วย tasks/doc-shots.sh</td><td>6</td><td><code>Cargo.toml, CHANGELOG.md, tasks/doc-shots.sh, docs/guide/ai.md, docs/guide/mcp.md, docs/guide/secrets.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md</code></td><td>./tasks/release-check.sh 0.8.0 แล้ว 1.0.0 และ ./tasks/check.sh docs ผ่าน, T14 ผ่าน</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>
@@ -760,7 +761,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="tests">
   <h2 id="tests-title">การทดสอบ</h2>
-  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/13</b></p>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/14</b></p>
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
@@ -778,6 +779,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr data-gate="T11" data-status="todo"><td>T11</td><td>ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, <code>hamcache:review</code> รวมด้านความปลอดภัยของ MCP กับ process, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม</td><td>exit 0, ไม่มีข้อค้างระดับกลางขึ้นไป และทุกจุดที่แก้ให้ผิดมี test ล้ม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T12" data-status="todo"><td>T12</td><td>ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic</td><td>review</td><td>ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น</td><td>มีคำตอบเป็นลายลักษณ์อักษรว่าได้ หรือเปลี่ยน Done check เป็นแบบใช้จากข้างนอกตาม Q426 และรุ่นที่ออกยังไม่มีแผง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T13" data-status="todo"><td>T13</td><td>รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.8.0</code> แล้ว <code>1.0.0</code>, <code>./tasks/package-dmg.sh</code> แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้</td><td>คำสั่ง exit 0, แอปเปิดได้, แผง AI หา Claude Code ที่ติดตั้งทีหลังเจอ และไม่มีหน้าใดมี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T14" data-status="todo"><td>T14</td><td>เว็บเอกสารตรงกับแอปที่สร้างจริง ไม่ใช่กับแผน</td><td>look</td><td>! grep -rlE '^planned: 8$|&lt;Planned :phase="8"' docs/guide และ ./tasks/check.sh docs แล้วให้ผู้ตรวจอิสระที่ไม่ได้เขียนเทียบทุกหน้าในงานย่อย 7 กับโค้ดและแอป 0.8.0 ที่ build แล้ว</td><td>สองคำสั่งออกด้วย 0, ผู้ตรวจไม่พบข้อความ ตัวเลข ชื่อปุ่ม หรือคีย์ลัดที่ไม่ตรง, ทุกความสามารถใหม่ใน CHANGELOG ของ 0.8.0 มีที่อธิบายในเว็บ และไม่มีภาพร่างของช่วงนี้เหลือ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>
   </div>
