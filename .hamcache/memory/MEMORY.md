@@ -3,3 +3,4 @@
 - [Licence](licence.md) — Open before you add a crate, create Cargo.toml, change the licence, or prepare the first release
 - [Folder structure](folder-structure.md) — Open before you create, move or name a folder, crate, component, screen, icon, language file, script or test
 - [CI on macOS](macos-ci.md) — Open when a CI job on macOS is cancelled or fails, or when you write a test that waits or measures time
+- [Running tests](running-tests.md) — Open before you run tests, or when the tests take long
