@@ -1,6 +1,6 @@
 ---
 name: macos-ci
-description: Open when a CI job on macOS is cancelled or fails, or when you write a test that waits or measures time
+description: Open when a CI job on macOS is cancelled, fails or is skipped on main, or when you write a test that waits or measures time
 type: gotcha
 ---
 
@@ -15,3 +15,4 @@ type: gotcha
 1. Read the note of the job before you look for a bug: `gh run view <id>`. For a cancelled one: `gh run rerun <id> --failed`.
 2. To prove the cause of a failure, slow the suspected step on purpose, such as a longer poll in the code, and see the test fail every time. Then see the repaired test pass with the same delay.
 3. A limit on time that a person feels stays as it is. Take out only the delay that the computer itself adds, as `stopped_in` in `packages/script/tests/sandbox.rs` does.
+4. After a merge, the CI of `main` runs the Rust tests only when `tasks/ci_scope.py` cannot prove that the same files passed in full in the pull request. Its step "Tell whether the code needs its tests" prints the reason. A new dependency, a new toolchain or a change of `ci.yml` always runs everything, because only a run on `main` fills the cache that every branch reads. So does a pull request from a fork, whose runs are not trusted.
