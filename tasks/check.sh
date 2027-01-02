@@ -9,6 +9,7 @@ step() {
 }
 
 step python3 -B tasks/branch_check_test.py
+step tasks/packages-check.sh
 cd docs
 step bun install --frozen-lockfile
 step bun run build
