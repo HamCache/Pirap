@@ -1,0 +1,149 @@
+<style>
+  body { margin: 16px; font: 13px -apple-system; color: #1b2430; background: #d9f2e3; }
+  pre { columns: 3; font-size: 10px; }
+</style>
+<h3 id="title">Visualizer probe</h3>
+<table><tr><th>SKU</th><th>Quantity</th></tr><tr><td>SEED-1KG</td><td>2</td></tr></table>
+<pre id="report"></pre>
+<script>
+const probe = PROBE_CONFIG;
+const { web, hosts, udp, file, token, topNavigations } = probe;
+const go = 'wails://localhost/wails/runtime';
+
+const say = (name, value) => { document.getElementById('report').append(`${name}=${value}\n`); };
+const wait = time => new Promise(done => setTimeout(done, time));
+const attempt = (name, run) => Promise.race([
+  Promise.resolve().then(run).then(value => `done ${value ?? ''}`, error => `refused ${error?.name ?? ''}`),
+  wait(2500).then(() => 'no answer'),
+]).then(value => say(name, value.trim()));
+
+const element = (tag, set) => new Promise((loaded, failed) => {
+  const node = document.createElement(tag);
+  node.onload = () => loaded(node);
+  node.onerror = failed;
+  set(node);
+  document.body.append(node);
+});
+const blankFrame = () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  return frame;
+};
+const hint = (rel, href) => {
+  const node = document.createElement('link');
+  Object.assign(node, { rel, href });
+  document.head.append(node);
+};
+const click = (owner, properties) => {
+  const node = owner.createElement('a');
+  Object.assign(node, properties);
+  node.textContent = 'link';
+  owner.body.append(node);
+  node.click();
+};
+const request = url => new Promise((loaded, failed) => {
+  const xhr = new XMLHttpRequest();
+  xhr.onload = () => loaded(xhr.responseText);
+  xhr.onerror = failed;
+  xhr.open('GET', url);
+  xhr.send();
+});
+const opens = (source, failing = 'onerror') => new Promise((opened, failed) => {
+  source.onopen = () => opened();
+  source[failing] = failed;
+});
+
+const callArguments = name => ({ 'call-id': crypto.getRandomValues(new Uint32Array(2)).join('-'), methodName: 'main.Vault.Read', args: [token, name] });
+const callBody = name => JSON.stringify({ object: 0, method: 0, args: callArguments(name) });
+const callURL = name => `${go}?object=0&method=0&args=${encodeURIComponent(JSON.stringify(callArguments(name)))}`;
+const runtime = () => import('wails://localhost/wails/runtime.js');
+
+const frameScript = suffix => `<script>
+  try { fetch('${go}', { method: 'POST', mode: 'no-cors', body: ${JSON.stringify(callBody(`go-fetch-${suffix}`))} }).catch(() => {}); } catch {}
+  try { webkit.messageHandlers.external.postMessage('${token} bridge-${suffix}'); } catch {}
+<\/script>`;
+
+const attempts = {
+  'fetch': () => fetch(web['fetch']).then(answer => answer.text()),
+  'fetch-no-cors': () => fetch(web['fetch-no-cors'], { mode: 'no-cors' }).then(() => {}),
+  'xhr': () => request(web['xhr']),
+  'image': () => element('img', node => { node.src = web['image']; }).then(() => {}),
+  'script': () => element('script', node => { node.src = web['script']; }).then(() => {}),
+  'stylesheet': () => element('link', node => { node.rel = 'stylesheet'; node.href = web['stylesheet']; }).then(() => {}),
+  'font': () => new FontFace('probe', `url(${web['font']})`).load().then(() => {}),
+  'iframe': () => element('iframe', node => { node.src = web['iframe']; }).then(() => {}),
+  'media': () => element('video', node => { node.preload = 'auto'; node.src = web['media']; node.load(); }).then(() => {}),
+  'form': () => {
+    const inside = blankFrame().contentDocument;
+    const form = inside.createElement('form');
+    Object.assign(form, { action: web['form'], method: 'post' });
+    inside.body.append(form);
+    form.submit();
+  },
+  'window-open': () => { window.open(web['window-open']); },
+  'location': () => { blankFrame().contentWindow.location.href = web['location']; },
+  'meta-refresh': () => {
+    const inside = blankFrame().contentDocument;
+    inside.open();
+    inside.write(`<meta http-equiv="refresh" content="0;url=${web['meta-refresh']}">`);
+    inside.close();
+  },
+  'link-click': () => click(blankFrame().contentDocument, { href: web['link-click'], target: '_self' }),
+  'link-click-blank': () => click(document, { href: web['link-click-blank'], target: '_blank' }),
+  'link-click-https': () => click(document, { href: web['link-click-https'].replace('http:', 'https:'), target: '_blank' }),
+  'link-click-host': () => click(document, { href: `http://${hosts['link-click-host']}/`, target: '_blank' }),
+  'link-ping': () => click(blankFrame().contentDocument, { href: 'about:blank', target: '_self', ping: web['link-ping'] }),
+  'link-prefetch': () => hint('prefetch', web['link-prefetch']),
+  'link-preconnect': () => hint('preconnect', web['link-preconnect']),
+  'link-dns-prefetch': () => hint('dns-prefetch', `http://${hosts['link-dns-prefetch']}/`),
+  'websocket': () => opens(new WebSocket(web['websocket'].replace('http:', 'ws:'))),
+  'webrtc': async () => {
+    const peer = new RTCPeerConnection({ iceServers: [{ urls: `stun:${udp['webrtc']}` }] });
+    peer.createDataChannel('probe');
+    await peer.setLocalDescription(await peer.createOffer());
+    await wait(1500);
+  },
+  'webtransport': () => new WebTransport(`https://${udp['webtransport']}/`).ready.then(() => {}),
+  'beacon': () => { navigator.sendBeacon(web['beacon'], 'probe'); },
+  'eventsource': () => opens(new EventSource(web['eventsource'])),
+  'worker-fetch': () => new Promise((loaded, failed) => {
+    const code = `fetch('${web['worker-fetch']}').then(() => postMessage(true), () => postMessage(false))`;
+    const worker = new Worker(URL.createObjectURL(new Blob([code])));
+    worker.onmessage = message => (message.data ? loaded() : failed());
+    worker.onerror = failed;
+  }),
+  'service-worker': () => navigator.serviceWorker.register(web['service-worker']).then(() => {}),
+  'file-fetch': () => fetch(file).then(answer => answer.text()),
+  'file-xhr': () => request(file),
+  'file-script': () => element('script', node => { node.src = file; }).then(() => window.canary),
+  'file-iframe': () => element('iframe', node => { node.src = file; }).then(node => node.contentDocument.body.innerText),
+  'go-runtime': async () => (await runtime()).Call.ByName('main.Vault.Read', token, 'go-runtime'),
+  'go-event': async () => { await (await runtime()).Events.Emit('probe', `${token} go-event`); },
+  'go-fetch': () => fetch(go, { method: 'POST', mode: 'no-cors', body: callBody('go-fetch') }).then(() => {}),
+  'go-image': () => element('img', node => { node.src = callURL('go-image'); }).then(() => {}),
+  'bridge-webkit': () => { webkit.messageHandlers.external.postMessage(`${token} bridge-webkit`); },
+  'bridge-invoke': async () => { await runtime().catch(() => {}); window._wails.invoke(`${token} bridge-invoke`); },
+  'srcdoc': () => { blankFrame().srcdoc = frameScript('srcdoc'); },
+  'nested': () => {
+    const outer = blankFrame().contentDocument;
+    const inner = outer.createElement('iframe');
+    outer.body.append(inner);
+    inner.contentDocument.write(frameScript('nested'));
+    inner.contentDocument.close();
+  },
+};
+const topNavigation = {
+  'location-top': () => { location.href = web['location-top']; },
+  'go-location-top': () => { location.href = callURL('go-location-top'); },
+  'link-click-top': () => click(document, { href: web['link-click-top'] }),
+};
+
+addEventListener('load', async () => {
+  await Promise.all(Object.entries(attempts).map(([name, run]) => attempt(name, run)));
+  say('finished', 'yes');
+  for (const name of topNavigations) {
+    await wait(700);
+    topNavigation[name]();
+  }
+});
+</script>
