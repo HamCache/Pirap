@@ -1,0 +1,85 @@
+name: Lab
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["prototype/wails-lab/**", ".github/workflows/lab.yml"]
+  push:
+    branches: ["feat/phase-0-wails-lab"]
+    paths: ["prototype/wails-lab/**", ".github/workflows/lab.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: prototype/wails-lab
+
+jobs:
+  build:
+    name: lab ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    env:
+      NO_COLOR: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.5
+          cache-dependency-path: prototype/wails-lab/go.sum
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Install what Linux needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb imagemagick dbus-x11
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        run: command -v makensis || choco install nsis --no-progress -y
+      - run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: go vet . ./frontend && go test ./...
+      - name: Build and package
+        run: |
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          case "$RUNNER_OS" in
+            macOS) wails3 task darwin:package:dmg ;;
+            Windows) wails3 task windows:create:nsis:installer ARCH=amd64 INSTALL_SCOPE=user ;;
+            Linux) wails3 task linux:create:deb && wails3 task linux:create:appimage ;;
+          esac
+          ls -la bin build/windows/nsis
+      - name: Install and open
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              volume=$(hdiutil attach -nobrowse "$(ls bin/*.dmg)" | awk -F'\t' '/\/Volumes\// {print $NF}')
+              cp -R "$volume"/*.app /Applications/
+              ci/open.sh "$(ls -d /Applications/*ab.app/Contents/MacOS/* | head -1)" results/macos.png ;;
+            Windows)
+              "$(ls bin/*installer*.exe | head -1)" //S
+              app=$(find "$(cygpath -u "$LOCALAPPDATA")" -name 'pirap-lab.exe' | head -1)
+              ci/open.sh "$app" results/windows.png ;;
+            Linux)
+              sudo apt-get install -y "./$(ls bin/*.deb)"
+              xvfb-run -s "-screen 0 1440x900x24" dbus-run-session -- ci/open.sh "$(dpkg -L "$(dpkg-deb -f bin/*.deb Package)" | grep 'bin/pirap-lab$')" results/ubuntu-deb.png
+              xvfb-run -s "-screen 0 1440x900x24" dbus-run-session -- ci/open.sh "$(ls "$PWD"/bin/*.AppImage)" results/ubuntu-appimage.png || echo "::warning::the AppImage did not open on Ubuntu 24.04" ;;
+          esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: lab-${{ matrix.os }}
+          path: prototype/wails-lab/results
+          if-no-files-found: warn
