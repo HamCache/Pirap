@@ -25,7 +25,7 @@ Then open **Permissions** and allow each workspace that the AI may use. Until yo
 
 One button installs Pirap in Claude Code, Claude Desktop, Codex or VS Code. It backs up the settings file first, leaves other entries alone and does not write the token. If Pirap cannot read the settings file, it changes nothing. **Remove** takes out only Pirap's entry. Quit Claude Desktop and open it again after you install or remove Pirap there.
 
-Each program you install gets a token of its own. That is how Pirap knows which program did what, and removing a program ends its access at once. **Regenerate** replaces the token that you copy for other programs, and the old one stops working.
+Each program you install gets a token of its own. That is how Pirap knows which program did what, and removing a program ends its access at once. **Regenerate** replaces the token that you copy for other programs, and the old one stops working at once. Pirap asks before it does this.
 
 For another program, copy the settings from the same screen. They start `pirap mcp`, a command that connects the program to the service. A program that supports HTTP can use the address and the token instead.
 
@@ -33,9 +33,9 @@ For another program, copy the settings from the same screen. They start `pirap m
 
 What the AI reads, such as requests and responses, goes to the company behind your AI program. Secrets show as `***`.
 
-You turn permissions on or off for each workspace. A workspace you have not allowed is not visible. If you turn a permission or MCP off, work that is running stops at once.
+You turn permissions on or off for each workspace. A workspace you have not allowed is not visible. If you turn a permission or MCP off, or stop allowing a workspace, the running work that depends on it stops at once.
 
-<Shot name="mcp-permissions" alt="The Permissions screen: one row for each workspace, with switches for reading, sending, editing, load tests and deleting" caption="Design draft of the Permissions screen." />
+<Shot name="mcp-permissions" alt="The Permissions screen: one column for each workspace, with switches for reading, sending, editing, load tests and deleting" caption="Design draft of the Permissions screen." />
 
 ### Read
 
@@ -111,7 +111,7 @@ These limits apply to Pirap's tools. An AI program that can read your files or r
 - Stop a run that you started, or drop your unsaved edits.
 - Use the terminal, read Dev Tools, delete History or change the settings of the app.
 
-When an edit or a send waits for your approval, the MCP icon in the side menu shows how many are waiting. You see the number from every screen. Open **Waiting for you** in the MCP menu to look at each one and decide.
+When an edit or a send waits for your approval, the MCP icon in the side menu shows how many are waiting. You see the number from every screen. Open **Waiting for you** in the MCP menu to look at each one and decide. For a script, you see the lines that changed.
 
 If the app is closed, your system shows a notification. It does not contain a secret or a full URL. The AI is told that it has to wait for you.
 
@@ -141,6 +141,7 @@ The AI can undo its own changes. If you changed the file after it, it cannot.
 | --- | --- |
 | Another program uses the port | Choose another port in the MCP menu. |
 | On macOS, the system stopped the service | Select **Open System Settings** on the MCP screen and turn Pirap on under **Login Items**. |
+| On Windows, Pirap is off under **Startup apps** | Select **Open Settings** on the MCP screen and turn Pirap on there. |
 | On macOS, the system asks again for a folder or the Keychain after an update | Open Pirap and allow it. |
 | The AI program says that MCP is off | Turn it on in the MCP menu. |
 

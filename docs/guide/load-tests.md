@@ -28,7 +28,7 @@ Both show live charts and end in the same kind of report. A script adds charts f
 
 Load test only servers you own or have permission to test.
 
-<Shot name="load-test" alt="The Load test screen: a ramping-vus plan with live charts for requests per second, response time and errors" caption="Design draft of the Load test screen. The numbers are simulated." />
+<Shot name="load-test" alt="The Load test screen: a finished run with charts for requests per second, response time and VUs, and two passed thresholds" caption="Design draft of the Load test screen. The numbers are simulated." />
 
 ## Executors
 
@@ -54,7 +54,7 @@ A threshold is a limit for the whole run, such as `p(95)<300`. With `abortOnFail
 
 `dropped_iterations` counts iterations that did not run, for example because no VU was free in time.
 
-With `externally-controlled`, a slider changes the number of VUs during the run, up to `maxVUs`, and a button pauses and resumes it.
+With `externally-controlled`, a slider changes the number of VUs during the run, up to `maxVUs`, and a button pauses and resumes it. Paused time does not count towards the duration.
 
 ## Read the results
 
@@ -99,7 +99,7 @@ Pirap starts k6 for you and shows the results. Groups, checks, custom metrics, d
 
 Pirap does not hide secrets in the extra outputs. It refuses an output file in the workspace that git does not ignore.
 
-**Stop** lets the script run its `teardown`. Select it again to end k6 at once.
+**Stop** lets the script run its `teardown`. The button then becomes **End now**, which ends k6 at once.
 
 ### Trust a script
 
