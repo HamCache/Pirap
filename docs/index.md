@@ -151,7 +151,7 @@ let app = ApiRouter::new()
 <section aria-labelledby="load">
 
 <SectionHead id="load" title="Planned for 0.6.0: load tests in k6 words">
-Executors, stages and thresholds will keep their k6 names, and you will be able to import and export k6 scripts.
+Executors, stages and thresholds will keep their k6 names, and you will be able to write, run, import and export k6 scripts.
 </SectionHead>
 
 <Shot name="load-test" alt="The Load test screen: a ramping-vus plan with live charts for requests per second, response time and errors" caption="Design draft of the Load test screen. The numbers are simulated." />

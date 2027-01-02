@@ -24,7 +24,7 @@ Pirap `0.2` sends HTTP and GraphQL requests and runs `pm` scripts. It opens a wo
 | 3 | [Import and export](./import-export), and [SSE, WebSocket and webhooks](./realtime) | `0.3.0` | Next |
 | 7 | [Mock servers](./mock-servers) that answer in place of a real API | `0.4.0` | Planned |
 | 4 | [Flows](./flows), with steps in parallel, and [NFTs](./nfts) | `0.5.0` | Planned |
-| 5 | [Load tests](./load-tests) and k6 script import | `0.6.0` | Planned |
+| 5 | [Load tests](./load-tests) and k6 scripts | `0.6.0` | Planned |
 | 6 | [MCP](./mcp) | `0.7.0` | Planned |
 | 8 | [An AI panel in the app](./ai), which works with an AI program you already have | `0.8.0` | Planned |
 

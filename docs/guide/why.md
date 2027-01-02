@@ -1,6 +1,6 @@
 ---
 title: Why Pirap
-description: Pirap keeps API work as files in your own folder and follows your git branch. Version 0.2.0 sends requests and runs pm scripts. Flows and load tests come later.
+description: Pirap keeps API work as files in your own folder and follows your git branch. Version 0.2 sends requests and runs pm scripts. Flows and load tests come later.
 faq:
   - q: Is Pirap a replacement for Postman?
     a: For daily request work with pm scripts, it can be. The import and export of Postman collections is planned for version 0.3.0. Pirap does not connect to Postman's cloud, so features that need a Postman account are not in the plan.
@@ -38,14 +38,14 @@ Pirap is an API client that stores your work as files in a folder you choose, ne
 
 ## At a glance
 
-| | Version 0.2.0 | Planned |
+| | Version 0.2 | Planned |
 | --- | --- | --- |
 | Where your work is stored | Files in a folder you choose | The same |
 | File format | YAML, one file for each request and environment | The same |
 | Variables | From `.env`, `.envrc`, Cargo, Docker Compose, JSON and YAML | Also from Postman, Insomnia and Bruno |
 | Scripts | The `pm` commands that common Postman scripts use | The same |
 | Mock server | None | Built in, on your Mac |
-| Load tests | None | Built in, with k6 names, and k6 scripts in and out |
+| Load tests | None | Built in, with k6 names. Runs k6 scripts with the k6 you installed |
 | AI access | None | A local MCP server, off until you turn it on, and an AI panel |
 | Platform | macOS 13.0 or later | macOS first |
 

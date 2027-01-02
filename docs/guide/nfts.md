@@ -6,7 +6,7 @@ faq:
   - q: Does NFT mean non-fungible token here?
     a: No. In Pirap, NFT means non-functional test.
   - q: How is an NFT different from a load test?
-    a: An NFT runs flows a few times and checks them against limits. A load test sends one request many times to see how the server copes.
+    a: An NFT runs flows a few times and checks them against limits. A load test sends requests many times to see how the server copes.
   - q: What happens if a flow in an NFT is deleted?
     a: The NFT names the missing flow and does not count as passed.
 ---

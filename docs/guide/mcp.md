@@ -81,7 +81,7 @@ These are off until you turn them on.
 | `import_file` | Shows what an import would bring, and imports it |
 | `refresh_mock` | Reads the OpenAPI document of a mock server again |
 | `undo_change` | Puts back something that this AI program changed or deleted |
-| `run_load_test`, `control_load_test` | Runs a load test, changes the number of VUs, and pauses it |
+| `run_load_test`, `control_load_test` | Runs a load test. Changes the number of VUs and pauses it when a load plan uses `externally-controlled` |
 | `delete_item` | Deletes an item, and says what still points to it |
 
 Work that ends within 20 seconds gives its result at once. For longer work the AI gets a number and asks for the result later. An AI can have up to 10 runs open in a workspace, and a stream that it does not read for 10 minutes is closed.

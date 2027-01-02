@@ -41,13 +41,13 @@ terms:
   - name: Criterion
     text: One limit of an NFT, such as 95% of responses within 300 ms. Planned for version 0.5.0.
   - name: Load test
-    text: One request sent many times, following a plan written in k6 words. Planned for version 0.6.0.
+    text: Requests sent many times. It is a load plan, which sends one request, or a k6 script. Planned for version 0.6.0.
   - name: VU
-    text: A virtual user in a load test. It sends the request, waits and repeats. Planned for version 0.6.0.
+    text: A virtual user in a load test. It repeats iterations. Planned for version 0.6.0.
   - name: Executor
     text: The rule that decides how many VUs or iterations a load test runs over time. The names are k6's. Planned for version 0.6.0.
   - name: Iteration
-    text: One turn of a VU, which sends the request once. Planned for version 0.6.0.
+    text: One turn of a VU. In a load plan it sends the request once. In a k6 script it runs the script's function once. Planned for version 0.6.0.
   - name: Threshold
     text: A limit for a whole load test, such as p(95)<300. Planned for version 0.6.0.
   - name: Parallel frame

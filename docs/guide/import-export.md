@@ -8,7 +8,7 @@ faq:
   - q: What happens to passwords in an imported file?
     a: Pirap moves the credentials it finds to *.secret files and lists them in the report.
   - q: Can Pirap import a k6 script?
-    a: Yes, from phase 5. It becomes a load test, and the report lists the parts that could not be converted.
+    a: Not yet. It is planned for version 0.6.0. You will be able to use the script as it is, or convert it to a load plan, with a report of the parts that could not be converted.
 ---
 
 # Import and export
@@ -30,7 +30,7 @@ Version `0.1.0` already imports and exports [environments](./environments#import
 | HAR | Yes | Yes |
 | cURL | Yes, also pasted into the URL field | Yes |
 
-Variables have [other sources](./environments#import-variables), such as `.env` files and Docker Compose. A [load test](./load-tests#k6-scripts) imports from and exports to a k6 script.
+Variables have [other sources](./environments#import-variables), such as `.env` files and Docker Compose. From version 0.6.0 you can [import a k6 script](./load-tests#import-a-script), and [export](./load-tests#export-as-a-k6-script) a request, folder, collection, flow or load plan as one.
 
 ## Safe imports
 

@@ -11,7 +11,7 @@
 พิราบเป็นแอปเรียก API บน macOS เขียนด้วย Rust เก็บทุกอย่างเป็นไฟล์ในโฟลเดอร์ที่คุณเลือก และเปลี่ยนหน้าจอตาม git branch
 
 > [!NOTE]
-> รุ่น 0.2.0 เป็นก้าวที่สองจากเก้าก้าวไปถึง 1.0.0 ส่ง request แบบ HTTP และ GraphQL รัน `pm` script และจัดการ Environment ค่าลับ และ History ได้ ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
+> รุ่น 0.2 เป็นก้าวที่สองจากเก้าก้าวไปถึง 1.0.0 ส่ง request แบบ HTTP และ GraphQL รัน `pm` script และจัดการ Environment ค่าลับ และ History ได้ ดูครบทุกรุ่นได้ที่[หน้าสถานะ](https://pirap.hamcache.work/guide/status)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">
@@ -38,7 +38,7 @@
 | 0.3.0 | นำเข้าและส่งออก OpenAPI, Postman, Insomnia, Bruno, HAR และ cURL รวมถึง SSE, WebSocket และ webhook |
 | 0.4.0 | Mock server ในเครื่องที่ตอบแทน API จริง |
 | 0.5.0 | Flow บนผืนงาน และ NFT (Non-Functional Test) |
-| 0.6.0 | Load test ที่ใช้คำและ script แบบ k6 |
+| 0.6.0 | Load test ที่ใช้คำแบบ k6 และรัน script ของ k6 ได้ |
 | 0.7.0 | MCP server ในเครื่องสำหรับโปรแกรม AI ปิดไว้จนกว่าคุณจะเปิด |
 | 0.8.0 | แผง AI ในแอป ที่ใช้โปรแกรม AI ที่คุณมีอยู่แล้ว |
 
