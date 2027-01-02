@@ -7,4 +7,6 @@ export const releaseNote = (planned: unknown): string | undefined => {
 export const sectionNote = (phase: number): string =>
   `This section describes the design for version ${versionOf(phase)}. Details can change before it ships.`;
 
-const versionOf = (phase: number): string => `0.${phase}.0`;
+const buildOrder = [1, 2, 3, 7, 4, 5, 6, 8];
+
+const versionOf = (phase: number): string => `0.${buildOrder.indexOf(phase) + 1}.0`;

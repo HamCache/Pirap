@@ -6,10 +6,12 @@
 
 **English** · [ภาษาไทย](README.th.md)
 
+**No account. No cloud. No tracking.**
+
 Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in Rust. It stores everything as files in a folder you choose and follows your git branch.
 
 > [!NOTE]
-> Version 0.2.0 is the second of seven steps to 1.0. It sends HTTP and GraphQL requests, runs `pm` scripts, and manages environments, secrets and history. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
+> Version 0.2.0 is the second of nine steps to 1.0.0. It sends HTTP and GraphQL requests, runs `pm` scripts, and manages environments, secrets and history. The [status page](https://pirap.hamcache.work/guide/status) lists every version.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/public/screens/request-dark.webp">
@@ -34,9 +36,11 @@ Pirap (พิราบ, Thai for pigeon) is an API client for macOS, written in 
 | Version | Brings |
 | --- | --- |
 | 0.3.0 | Import and export of OpenAPI, Postman, Insomnia, Bruno, HAR and cURL, and SSE, WebSocket and webhooks |
-| 0.4.0 | Flows on a canvas, and non-functional tests |
-| 0.5.0 | Load tests with k6 words and scripts |
-| 0.6.0 | A local MCP server for AI programs, off until you turn it on |
+| 0.4.0 | A mock server on your Mac that answers in place of a real API |
+| 0.5.0 | Flows on a canvas, and non-functional tests |
+| 0.6.0 | Load tests with k6 words and scripts |
+| 0.7.0 | A local MCP server for AI programs, off until you turn it on |
+| 0.8.0 | An AI panel in the app, which works with an AI program you already have |
 
 ## Install
 

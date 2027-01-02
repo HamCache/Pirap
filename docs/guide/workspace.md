@@ -89,9 +89,10 @@ Each version adds its own files to the same folder:
 
 | Path in `pirap/` | In git | What it will hold | Version |
 | --- | --- | --- | --- |
-| `flows/` | Yes | [Flows](./flows), one folder each | `0.4.0` |
-| `nfts/` | Yes | [NFTs](./nfts) | `0.4.0` |
-| `loadtests/` | Yes | [Load tests](./load-tests) | `0.5.0` |
+| `mocks/` | Yes | Mock servers | `0.4.0` |
+| `flows/` | Yes | [Flows](./flows), one folder each | `0.5.0` |
+| `nfts/` | Yes | [NFTs](./nfts) | `0.5.0` |
+| `loadtests/` | Yes | [Load tests](./load-tests) | `0.6.0` |
 
 The fields of each file are fixed in the version that adds it.
 

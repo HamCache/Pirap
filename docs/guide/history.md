@@ -66,9 +66,9 @@ Secret values are hidden, and so are values that look like a credential but have
 
 | Tab | What it will record | Version |
 | --- | --- | --- |
-| Flows | Flow runs and changes | `0.4.0` |
-| NFTs | Test runs, their results and changed limits | `0.4.0` |
-| Load test | Load test runs | `0.5.0` |
+| Flows | Flow runs and changes | `0.5.0` |
+| NFTs | Test runs, their results and changed limits | `0.5.0` |
+| Load test | Load test runs | `0.6.0` |
 
 ## Common questions
 

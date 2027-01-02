@@ -1,8 +1,8 @@
 ---
 layout: home
-title: "Pirap: an API client for macOS that keeps everything in one folder"
+title: "Pirap: an API client for macOS with no account, no cloud and no tracking"
 titleTemplate: false
-description: "Pirap is an API client for macOS that keeps its work as files in a folder you choose. Version 0.2.0 sends HTTP and GraphQL requests and runs pm scripts."
+description: "An API client for macOS with no account, no cloud and no tracking. It sends HTTP and GraphQL requests, runs pm scripts, and keeps your work as files on your Mac."
 faq:
   - q: What is Pirap?
     a: Pirap is a desktop API client for macOS, written in Rust. It sends HTTP and GraphQL requests, runs scripts, and keeps requests, environments and history as files in a folder you choose. Flows and load tests come in later versions.
@@ -10,6 +10,8 @@ faq:
     a: Yes, over HTTP, with a GraphQL body too. To try it without an API of your own, use the example collection. First steps shows how.
   - q: Does Pirap need an account or a cloud?
     a: No. Your work is a folder of YAML files on your Mac. You share it through git or any other tool that shares files.
+  - q: Does Pirap send my data anywhere?
+    a: Only where you send it. Pirap has no telemetry, no crash reports and no server of its own. It connects to the servers that your requests and scripts use, including sign-in servers, redirects and proxies. It asks before it downloads a script package from npm or JSR, and before a visualizer page loads a file from a host. It never pushes to git.
   - q: Can I move my Postman collections to Pirap?
     a: Not yet. The import of Postman v2.0, v2.1 and v3 collections is planned for version 0.3.0. Today you can export an environment as a Postman environment.
   - q: How does Pirap relate to axum-autodoc?
@@ -17,8 +19,8 @@ faq:
 
 hero:
   name: Pirap
-  text: Your API client, in one folder.
-  tagline: A desktop app for macOS. Send requests, test them with scripts, and keep it all as files beside your code. Pirap follows your git branch.
+  text: "No\u00A0account. No\u00A0cloud. No\u00A0tracking."
+  tagline: An API client for macOS that talks only to the servers you use. Requests, secrets and history are files on your Mac, beside your code.
   image:
     src: /logo.svg
     alt: Pirap logo, a messenger pigeon
@@ -148,7 +150,7 @@ let app = ApiRouter::new()
 
 <section aria-labelledby="load">
 
-<SectionHead id="load" title="Planned for 0.5.0: load tests in k6 words">
+<SectionHead id="load" title="Planned for 0.6.0: load tests in k6 words">
 Executors, stages and thresholds will keep their k6 names, and you will be able to import and export k6 scripts.
 </SectionHead>
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>ช่วง 6: MCP และเก็บงาน</title>
+<title>ช่วง 6: MCP</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -347,23 +347,23 @@ document.addEventListener('DOMContentLoaded', () => {
 </head>
 <body>
 <div class="work">
-<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2026-12-31" data-handoff="2026-12-30-1418-flow-canvas-mcp-language.md">
+<header data-status="plan" data-stage="plan" data-playbook="feature" data-updated="2027-01-02" data-handoff="2026-12-30-1418-flow-canvas-mcp-language.md">
   <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
-  <h1>ช่วง 6: MCP และเก็บงาน</h1>
-  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2026-12-31</p>
+  <h1>ช่วง 6: MCP</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> feature · 2027-01-02</p>
   <nav aria-label="หัวข้อในหน้านี้">
     <a class="doc" href="../plan.html">แผนหลัก</a>
-    <p>แบ่งเป็น 7 phase</p>
+    <p>แบ่งเป็น 9 phase</p>
     <a class="doc" href="00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="01-workspace.html"><span class="no done">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="02-request.html"><span class="no done">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
-    <a class="doc" href="06-mcp.html" aria-current="page"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="06-mcp.html" aria-current="page"><span class="no plan">6</span><span>ช่วง 6: MCP<span class="sr"> · วางแผน</span></span></a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions" class="empty">การตัดสินใจ<span class="sr"> · ยังว่าง</span></a>
+    <a href="#decisions">การตัดสินใจ <span class="count">1</span></a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -376,6 +376,8 @@ document.addEventListener('DOMContentLoaded', () => {
     <a href="#tests">การทดสอบ</a>
     </details>
     </div>
+    <a class="doc" href="07-mock-server.html"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="08-ai.html"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
   </nav>
 </header>
 <main>
@@ -384,24 +386,257 @@ document.addEventListener('DOMContentLoaded', () => {
   <h2>ภาพรวม</h2>
   <p class="lead">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/06-mcp.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-30-1418-flow-canvas-mcp-language.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
-  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/06-mcp.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2026-12-30-1418-flow-canvas-mcp-language.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 1 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/14</b></p>
   <div class="frame">
-    <div><b>Goal</b><span>MCP ใช้งานได้ตอนแอปปิดภายใต้สิทธิ์ที่ผู้ใช้ตั้ง และแอปทั้งตัวผ่านด่านรวม</span></div>
-    <div><b>Smallest change</b><span>โปรแกรม pirap mcp, บริการเบื้องหลังของ macOS, เมนู MCP และการเก็บงานทั้งแอป</span></div>
+    <div><b>Goal</b><span>MCP ใช้งานได้ตอนแอปปิดภายใต้สิทธิ์ที่ผู้ใช้ตั้ง และทำได้ครบทุกอย่างที่คนทำกับงานใน workspace</span></div>
+    <div><b>Smallest change</b><span>โปรแกรม pirap mcp, บริการเบื้องหลังของ macOS, เมนู MCP, เครื่องมือที่ครบทุกความสามารถ และการเห็นงานของ AI สดในแอป</span></div>
     <div><b>Done check</b><span>ปิดแอปแล้ว MCP client จริงอ่านและยิง request ได้ คำขอที่ไม่มี token หรือเกินสิทธิ์ถูกปฏิเสธ</span></div>
   </div>
 </section>
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
-  <p class="empty-note">ข้าม · อยู่ในแผนหลัก</p>
+  <div class="waiting">
+    <h3>รอคุณตัดสิน · 1 เรื่อง</h3>
+    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 1 เรื่องในงาน "ช่วง 6: MCP" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
+
+1. จะเซ็นชื่อแอปด้วยบัญชี Apple Developer ก่อนช่วง MCP ไหม
+   เลือกไว้: ยังไม่เซ็น และจัดการตาม Q468
+   เพราะ: ถ้าไม่เซ็น macOS อาจถามสิทธิ์ใหม่หลังอัปเดตทุกครั้ง และตอนปิดแอปไม่มีใครกดตอบ การเซ็นแก้ที่ต้นเหตุแต่มีค่าสมาชิกรายปี จึงเป็นเรื่องที่คุณตัดสิน
+
+หน้างาน: .hamcache/history/pirap-api-client/phases/06-mcp.html
+อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
+
+กรอบของงานเดิม:
+- Goal: MCP ใช้งานได้ตอนแอปปิดภายใต้สิทธิ์ที่ผู้ใช้ตั้ง และทำได้ครบทุกอย่างที่คนทำกับงานใน workspace
+- Smallest change: โปรแกรม pirap mcp, บริการเบื้องหลังของ macOS, เมนู MCP, เครื่องมือที่ครบทุกความสามารถ และการเห็นงานของ AI สดในแอป
+- Done check: ปิดแอปแล้ว MCP client จริงอ่านและยิง request ได้ คำขอที่ไม่มี token หรือเกินสิทธิ์ถูกปฏิเสธ
+
+ส่วนที่งานนี้แตะ:
+- เริ่มจากลองข้ามสองรุ่นว่า Keychain, Desktop และ Documents ยังเข้าได้ตาม Q468 · คำสั่งย่อย pirap mcp ในไฟล์โปรแกรมเดียวกับแอป ทำ ด้วย rmcp สองแบบตาม Q52: stdio ที่ส่งต่อไปบริการ และ --serve ที่เป็นบริการ: port, token, ตรวจ Origin และในชั้น application: สิทธิ์ต่อ workspace, list_workspaces ที่บอกชื่อ Environment, Flow, NFT และ load test, ปิดค่าลับในคำตอบ, บันทึกว่า AI แก้อะไรแม้แอปปิดอยู่, หยุดถามเมื่อค่าลับจะไปปลายทางใหม่ตาม host ที่จำไว้ตั้งแต่ช่วง 2 และไม่รัน script ที่ AI แก้จนกว่าผู้ใช้อนุมัติ โดยจำด้วย hash นอก workspace คำถามของ vault, การดาวน์โหลด package และการเปิด host ของ visualizer ตอบได้ในแอปเท่านั้น เรียกผ่าน MCP ตอนยังไม่อนุญาตจะได้ error ที่บอกให้ไปอนุญาตในแอป ลองอ่าน token จาก Keychain ด้วยแอปที่ไม่ได้เซ็นชื่อเป็นอย่างแรก เมื่อ AI บันทึกค่าที่คล้ายรหัส ย้ายไป *.secret ให้เองและบอกชื่อตัวแปรในคำตอบตาม Q70 ส่วนรหัสใน script, Docs หรือคำอธิบายซึ่งย้ายไม่ได้ ไม่รับการบันทึกและบอกช่องกับบรรทัดตาม Q74 · token ต่อโปรแกรมตาม Q466, การยกเลิกตาม Q467 และที่อยู่ส่งต่อกับเว็บของ Mock ที่ AI เขียนนับว่ายังไม่อนุมัติตาม Q465: packages/mcp, packages/application, packages/store
+- บริการเบื้องหลังของ macOS, การติดตั้งที่เปิดสวิตช์ให้, การแจ้งเตือนของ macOS ตาม Q461 โดยลองก่อนว่าบริการส่งได้และกดแล้วเปิดแอป ถ้าไม่ได้ใช้ป้ายบนไอคอนอย่างเดียว, บริการถูกกั้นตาม Q468 และเมนู MCP: ภาพรวม, เครื่องมือพร้อมคำอธิบายกับสิ่งที่ AI ทำไม่ได้, สิทธิ์, host ของค่าลับ, port ชนกัน, หน้ารออนุมัติรวมที่อยู่ส่งต่อของ Mock, ป้ายจำนวนบนไอคอน (Q77) และคำถามก่อนส่งในหน้า Request: packages/ui, packaging/
+- docs และออกรุ่น 0.7.0: ภาพจริงแทนแบบร่างตาม Q56, ตารางเครื่องมือในหน้า MCP ให้ครบ 31 ตัวพร้อมรายการที่ AI ทำไม่ได้, MCP ใน README, เลขรุ่น, CHANGELOG และ DMG เดิมที่มีไฟล์โปรแกรมเดียว · การเก็บงานทั้งแอปกับด่านรวมของแผนหลักย้ายไปช่วง 8 ตาม Q416: README.md, README.th.md, docs/, tasks/doc-shots.sh, Cargo.toml, CHANGELOG.md
+- ปุ่มติดตั้งและถอดออกสำหรับ Claude Code, Claude Desktop, Codex และ VS Code กับปุ่มคัดลอกค่าตั้ง ตรวจวิธีของแต่ละโปรแกรมกับเอกสารล่าสุดก่อนเขียน: packages/application, packages/store, packages/ui
+- การส่ง การรัน และ stream ตาม Q454, Q456, Q463 และ Q467: send_request, run_flow ถึงขั้นที่เลือก, run_nft, run_load_test, control_load_test, get_run, stop_run, send_message, load_schema, get_token, start_mock, stop_mock, reset_mock, refresh_mock, get_mock_log และ Mock ที่หยุดเองเมื่อไม่ใช้ 2 ชั่วโมงตาม Q460: packages/mcp, packages/application, e2e/tests/mcp_runs.rs, e2e/tests/mcp_parity.rs
+- MCP กับหน้า Collection ตาม Q118: คำสั่งอ่านและแก้ตัวแปรระบุเสมอว่าเป็น Vars ของ Collection, Vars ของโฟลเดอร์, Environment หรือ global และการแก้ Headers, Auth, Proxy, Presets, Vars, Script หรือ host ของ certificate ของ Collection กับโฟลเดอร์ ใช้กฎปลายทางใหม่กับการอนุมัติ script เดิม พิราบจำ host ของ certificate แต่ละแถวเหมือนค่าลับ AI เลือกไฟล์ certificate หรืออ่านที่อยู่ของไฟล์ไม่ได้: packages/application, packages/mcp
+- การเห็นสดตาม Q458, Q459, Q462, Q463 และ Q470: ช่องทางเหตุการณ์สองทางระหว่างบริการกับแอป, ภาพรวมตอนเปิดแอปทีหลัง, หน้า กำลังเกิดขึ้น, จุดสีฟ้าที่แถวซึ่ง AI เพิ่งแก้, tree, แท็บ, ขั้นของ Flow, stream, กราฟ, Mock และ Network ที่ขยับตามงานของ AI, หยุดงานจากแอป และรุ่นไม่ตรง · Dev Tools และ Cookies ตาม Q121, Q123 และ Q126: request ของ AI ขึ้นใน Network พร้อมชื่อโปรแกรม ไม่มีคำสั่งใดให้ AI อ่าน Console, Network หรือ Terminal หรือแตะ cookie: packages/application, packages/mcp, packages/store, packages/ui, e2e/tests/mcp_live.rs, e2e/tests/mcp_dev_tools.rs
+- เครื่องมือพื้นฐานที่ใช้ได้กับทุกชนิดตาม Q452, Q453 และ Q455: list_items, get_item, get_format, check_item, save_item, move_item, delete_item, search, preview_request, import_file ที่ดูก่อนได้, export_file, get_git, get_history, get_changes กับ undo_change ตาม Q464, annotation ของทุกเครื่องมือ และรายการที่เว้นไว้พร้อมเหตุผลในโค้ดที่เดียว · แก้ร่าง mcp ให้ตรงก่อนทำหน้าจอ: packages/mcp, packages/application, packages/store, e2e/tests/mcp_parity.rs, drafts/mcp.html
+
+การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
+- T1 ใช้ได้ตอนแอปปิด และกันคำขอที่ไม่มีสิทธิ์: cargo test -p pirap-e2e --test mcp_headless เรียกทุกคำสั่งของ MCP ทั้งทาง port และทาง stdio แล้วเทียบโฟลเดอร์แอปก่อนและหลัง ทำซ้ำตอนสวิตช์ปิด (todo)
+- T2 AI ส่งค่าลับไป host ใหม่ไม่ได้ และพิราบถามเฉพาะจุดเสี่ยง: cargo test -p pirap-e2e --test mcp_secret กับ server ที่สะท้อน header, script ที่แปลงค่าลับ, URL และ base_url ที่ชี้ไป host อื่น, การถอดป้ายลับ, ไฟล์แนบในเครื่อง, การ redirect pm.sendRequest ไป host อื่น, proxy, การปิดตรวจ TLS, https เป็น http, URL ของ OAuth2 token, SSE, WebSocket, gRPC, Kafka รวม broker ที่แจ้งที่อยู่ใหม่, คำถามของ vault, package และ visualizer ตอนแอปเปิดและปิด, ค่าที่ผู้ใช้บันทึกตามเดิมใน Header และตัวแปร, request ที่ AI สร้างหรือ import, Flow, NFT และ load test ลองทั้งผ่าน MCP และกดส่งในแอป รวมการแก้ตอนแอปปิดแล้วเปิดแอปมากดส่ง · AI ตั้งที่อยู่ส่งต่อกับเว็บที่อนุญาตของ Mock (todo)
+- T3 AI จริงใช้งานได้ และบริการอยู่รอดหลัง login ใหม่: ติดตั้งให้ Claude Code จากหน้า MCP แล้วปิดแอป ขอให้ยิง request, รัน Flow และเปิด Mock ใน workspace ที่อยู่ใน Desktop และใน Documents จากนั้น login ใหม่ ตรวจ launchctl print แล้วขออีกครั้งโดยไม่เปิดแอปเลย · ทำซ้ำหลังอัปเดตเป็นอีกรุ่นหนึ่งโดยไม่เปิดแอป และหลังผู้ใช้ปิดบริการใน System Settings (todo)
+- T4 ของเดิมไม่พัง หน้าจอตรงร่าง และผ่านผู้ตรวจอิสระ: ./tasks/check.sh, เปิดแอปเทียบร่าง mcp และสถานะที่ AI แก้ในร่าง request, hamcache:review ด้านความปลอดภัย และ comments.py --check (todo)
+- T5 แอปกับ MCP ใช้ workspace เดียวกันพร้อมกันได้: cargo test -p pirap-e2e --test two_writers ให้แอปและ MCP แก้ request เดียวกันและเขียน history พร้อมกัน 1,000 ครั้ง · เพิ่ม client ของ MCP สองตัวที่ใช้ token ต่างกันแก้ไฟล์เดียวกัน และแอปเปลี่ยนแท็บกับ Environment ระหว่างนั้น (todo)
+- T6 ปุ่มติดตั้งไม่ทำไฟล์ตั้งค่าของโปรแกรมอื่นเสีย และไม่เขียน token: cargo test -p pirap-store --test mcp_install กับโฟลเดอร์ home จำลอง: ไม่มีไฟล์, มี server อื่นอยู่แล้ว, มีพิราบอยู่แล้ว, ไฟล์ผิดรูปแบบ, ไฟล์อ่านอย่างเดียว และปิดเครื่องกลางทาง แล้วติดตั้งจริงหนึ่งครั้งกับ Claude Code, Claude Desktop, Codex และ VS Code ทุกตัวที่มีในเครื่อง (todo)
+- T7 หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่น 0.7.0 ดาวน์โหลดแล้วเปิดได้: ./tasks/release-check.sh 0.7.0, ./tasks/package-dmg.sh 0.7.0 (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู lipo -archs กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง (todo)
+- T8 AI บันทึกรหัสลงไฟล์ที่เข้า git ไม่ได้: cargo test -p pirap-e2e --test mcp_save_guard ให้ client ของ MCP บันทึก request, Flow, Environment, Collection และโฟลเดอร์ ที่มีรหัสใน header, URL, body, proxy, script, Docs และตัวแปร และ import_file ที่มีรหัส ทั้งตอนแอปเปิดและปิด แล้วแก้คำอธิบายและ qty ใน body ของ request ที่ผู้ใช้เลือกบันทึกตามเดิมไว้ โดยส่ง body ที่มี *** กลับมา (todo)
+- T9 แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง): ./tasks/perf.sh ค่าของช่วงก่อนทั้งหมด และเพิ่ม: เรียกคำสั่ง MCP 1,000 ครั้งทาง port และ stdio และบริการตอนไม่มีใครเรียก (todo)
+- T10 AI ใช้ค่าตั้งของ Collection ส่งค่าลับไปที่อื่นไม่ได้: cargo test -p pirap-e2e --test mcp_collection ให้ client ของ MCP แก้ URL ใน Vars, header, Auth, proxy, URL เริ่มต้น, host ของ certificate และ script ของ Collection กับโฟลเดอร์ ขอที่อยู่ไฟล์ certificate และตั้งไฟล์เอง แล้วส่ง request ทั้งทาง MCP และในแอป ไปที่ server ที่ขอ client certificate (todo)
+- T11 AI เข้าถึง Terminal, รายการใน Dev Tools และ Cookies ไม่ได้: cargo test -p pirap-e2e --test mcp_dev_tools ให้ client ของ MCP ขอรายชื่อคำสั่งและ resource ทั้งหมด เรียกทุกคำสั่งขณะ Terminal กับ Console มีข้อความที่กำหนดไว้ และ cookies.secret มีค่าที่กำหนดไว้ แล้วสั่งส่ง request ขณะแอปเปิดอยู่ (todo)
+- T12 AI ทำได้ทุกอย่างที่คนทำกับงานใน workspace และความสามารถใหม่ไม่ตกหล่น: cargo test -p pirap-e2e --test mcp_parity อ่านคำสั่งสาธารณะของ Session ในชั้น application และทุกชนิดใน DocKind แล้วเทียบกับเครื่องมือ MCP และรายการที่เว้นไว้ จากนั้นเริ่มจาก workspace ว่าง แล้วทำทุกแถวในตาราง ทุกอย่างที่แอปทำได้ ผ่าน MCP อย่างเดียว · ขั้นที่ผู้ใช้ต้องอนุมัติ script หรือ Login ใช้ผู้ใช้จำลองกดในแอป · แก้ไฟล์ต่อหลัง AI แล้วเรียก undo_change · ตรวจว่า annotation ของทุกเครื่องมือตรงกับสิ่งที่ทำ (todo)
+- T13 งานที่รันนานและ stream ใช้ผ่าน MCP ได้จนจบ: cargo test -p pirap-e2e --test mcp_runs กับ server จำลองของ SSE, WebSocket, gRPC และ Kafka, GraphQL ที่มี schema, OAuth 2.0, Flow ที่ใช้เวลา 60 วินาที, load test ที่ปรับ VUs ระหว่างรัน และ Mock ที่เปิดจาก MCP แล้วทิ้ง stream ไว้โดยไม่อ่าน · ตัดการเชื่อมต่อก่อนและหลังได้รหัสงาน และ Mock ที่ไม่มีคำขอด้วยเวลาจำลอง 2 ชั่วโมง (todo)
+- T14 งานของ AI เห็นสดในแอป และไม่รบกวนผู้ใช้: cargo test -p pirap-e2e --test mcp_live: แอปเปิดอยู่ขณะ client ของ MCP แก้ไฟล์ 200 ครั้ง รัน Flow, load test, stream และ Mock · เปิดแอปกลางงานและปิดกลางงาน · ผู้ใช้กำลังพิมพ์ในแท็บเดียวกันและมีร่าง · บริการล้ม, รุ่นไม่ตรง, ปิดสวิตช์ และถอนสิทธิ์ระหว่างรัน · ตรวจสิทธิ์ของไฟล์ socket · แล้วดูด้วยตากับ Claude Code หนึ่งรอบใน Pirap Dev.app · ผู้ใช้เปิด Mock กับ Flow เองในแอป แล้ว AI อ่านและพยายามหยุด · ลองต่อ socket จากบัญชี macOS อีกบัญชีด้วยมือหนึ่งครั้ง (todo)
+
+คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
+1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
+2. คุยทีละเรื่องตามลำดับ: อธิบายสั้นๆ ว่าตอนนี้เลือกอะไรไว้ เพราะอะไร และกระทบส่วนไหนของงาน เสนอทางเลือก รวมถึงคงแบบเดิม แต่ละทางบอกข้อดี ข้อเสีย และสิ่งที่ต้องแก้ บอกว่าคุณแนะนำทางไหน แล้วถามว่าผมอยากได้แบบไหน
+3. ถามต่อจนเข้าใจตรงกันก่อนไปเรื่องถัดไป ถ้าคำตอบเรื่องหนึ่งกระทบอีกเรื่อง ให้บอกผม
+
+เมื่อคุยครบทุกเรื่องแล้ว:
+- เรื่องที่ผมคงแบบเดิม: บันทึกคำตอบว่าผมยืนยัน ด้วยคำสั่ง settle ของ work tool
+- เรื่องที่ผมเปลี่ยน: หาทุกจุดที่พึ่งการตัดสินใจเดิม ทั้งโค้ด test และเอกสาร แล้วแก้เฉพาะจุดเหล่านั้น รันการทดสอบที่เกี่ยวข้องซ้ำ ถ้ายังไม่มีข้อไหนพิสูจน์แบบใหม่ให้เพิ่มหนึ่งข้อ บันทึกคำตอบใหม่ด้วยคำสั่ง settle แก้ส่วนที่เปลี่ยนตาม และถ้า .hamcache/memory/ บันทึกเรื่องนั้นไว้ ให้แก้ให้ตรงกัน
+- เรื่องที่ผมยังไม่ตัดสิน: ปล่อยให้เปิดรอไว้ตามเดิม
+- สุดท้ายสรุปว่าเปลี่ยนอะไร ตรวจอย่างไร และมีอะไรที่ยังไม่ได้ตรวจ</code></pre></details>
+    <article class="ask" data-ask="open">
+      <h3>จะเซ็นชื่อแอปด้วยบัญชี Apple Developer ก่อนช่วง MCP ไหม</h3>
+      <p><b>เลือกไว้:</b> ยังไม่เซ็น และจัดการตาม Q468</p>
+      <p><b>เพราะ:</b> ถ้าไม่เซ็น macOS อาจถามสิทธิ์ใหม่หลังอัปเดตทุกครั้ง และตอนปิดแอปไม่มีใครกดตอบ การเซ็นแก้ที่ต้นเหตุแต่มีค่าสมาชิกรายปี จึงเป็นเรื่องที่คุณตัดสิน</p>
+    </article>
+  </div>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 69 · เครื่องมือของ MCP ให้ครบทุกส่วนของแอป</h3>
+    <div class="q" id="q451">
+      <p><b>Q451</b> · MCP ต้องรู้จักอะไรในแอปบ้าง</p>
+      <p class="answer"><b>เลือก</b> ทุกอย่างที่แอปมี เติมให้ครบตั้งแต่ในแผน <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>drafts/mcp.html</code></p>
+    </div>
+    <div class="q" id="q452">
+      <p><b>Q452</b> · เครื่องมือแยกตามชนิดหรือใช้ร่วมกัน</p>
+      <p class="advice"><b>แนะนำ</b> ใช้ร่วมกัน เพราะรายการที่ยาวทำให้ AI เลือกผิดและกินโควตา</p>
+      <p class="answer"><b>เลือก</b> ใช้ร่วมกันทุกชนิด รวม 31 ตัว · list_items แทน list_requests, get_item แทน get_request และ save_item แทน save_request · AI ดูวิธีเขียนแต่ละชนิดจาก get_format และตรวจก่อนบันทึกด้วย check_item · ทุกตัวบอก client ว่าอ่านอย่างเดียวหรือทำลายข้อมูล ตามช่อง annotation ของ MCP <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q453">
+      <p><b>Q453</b> · อะไรที่ AI ทำไม่ได้ นอกจากที่ตกลงไว้ใน Q407</p>
+      <p class="advice"><b>แนะนำ</b> เว้นสิ่งที่กู้คืนไม่ได้หรือเป็นของเครื่อง</p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q407: vault, การอนุมัติ package กับ host ของหน้าที่ script สร้าง, ทิ้งการแก้ใน git, git init, ทิ้งร่างของผู้ใช้, ทับค่าลับที่มีค่าอยู่แล้ว, ลบ History และค่าตั้งของแอป · AI ตั้งค่าลับได้เฉพาะตัวที่ยังว่าง และได้แค่คำตอบว่าตั้งแล้ว <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q454">
+      <p><b>Q454</b> · งานที่ใช้เวลานานและ stream อ่านผลอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ตอบเร็ว แล้วอ่านต่อด้วยรหัสงาน</p>
+      <p class="answer"><b>เลือก</b> ทุกการส่งและการรันได้รหัสงาน · ถ้าจบใน 20 วินาทีตอบผลเลย ไม่จบตอบรหัสงานให้อ่านต่อด้วย get_run · stream ที่ไม่มีใครอ่าน 10 นาทีถูกปิดเอง · เปิดค้างพร้อมกันได้ 10 งานต่อ workspace <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q455">
+      <p><b>Q455</b> · ผู้ใช้มีร่างค้างอยู่ แล้ว AI อ่านหรือแก้รายการนั้น</p>
+      <p class="advice"><b>แนะนำ</b> ไม่แตะร่าง</p>
+      <p class="answer"><b>เลือก</b> get_item บอกว่ามีร่างค้างและอ่านได้ทั้งฉบับที่บันทึกกับร่าง ค่าลับเป็น *** · save_item เขียนไฟล์ได้แต่ไม่แตะร่าง ผู้ใช้เห็นป้ายไฟล์เปลี่ยนแล้วเลือกเองตามเดิม <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code></p>
+    </div>
+    <div class="q" id="q456">
+      <p><b>Q456</b> · AI เห็นข้อความจาก script ไหม</p>
+      <p class="advice"><b>แนะนำ</b> เฉพาะของที่ตัวเองส่ง</p>
+      <p class="answer"><b>เลือก</b> เห็นเฉพาะข้อความและข้อผิดพลาดของคำขอที่ AI ส่งเอง มากับคำตอบของ send_request · รายการใน Dev Tools ยังอ่านไม่ได้เหมือนเดิม <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mcp</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 70 · ทำงานตอนปิดแอป และเห็นสดตอนเปิดแอป</h3>
+    <div class="q" id="q457">
+      <p><b>Q457</b> · MCP กับแอปทำงานร่วมกันอย่างไร</p>
+      <p class="answer"><b>เลือก</b> MCP ทำงานได้แม้ไม่ได้เปิดแอป และถ้าเปิดแอปอยู่ต้องเห็นการเปลี่ยนแปลงแบบ realtime <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q458">
+      <p><b>Q458</b> · ใครเป็นคนรันงานที่ AI สั่ง</p>
+      <p class="advice"><b>แนะนำ</b> บริการรันที่เดียว แอปเป็นคนดู</p>
+      <p class="answer"><b>เลือก</b> บริการเบื้องหลังเป็นคนรันเสมอ ทั้งตอนแอปเปิดและปิด งานจึงไม่สะดุดเมื่อเปิดหรือปิดแอปกลางทาง · แอปต่อกับบริการทาง Unix socket ที่ผู้ใช้คนเดียวอ่านได้ (0600) ไม่ผ่าน port ของ MCP และรับเหตุการณ์ทีละรายการ · เปิดแอปทีหลังได้ภาพรวมของงานที่รันอยู่ก่อน แล้วตามด้วยเหตุการณ์ใหม่ ไม่ขาดและไม่ซ้ำ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application</code> <code>packages/store</code></p>
+    </div>
+    <div class="q" id="q459">
+      <p><b>Q459</b> · ผู้ใช้เห็นอะไรสดบ้าง</p>
+      <p class="advice"><b>แนะนำ</b> ทุกอย่างที่ AI ทำ โดยไม่รบกวนงานที่ทำอยู่</p>
+      <p class="answer"><b>เลือก</b> ไฟล์ที่เปลี่ยน: tree และแท็บที่เปิดอยู่เปลี่ยนตามทันที และแถวที่ AI เพิ่งแก้มีจุดสีฟ้าจนกว่าจะเปิดดู · งานที่รัน: ขั้นของ Flow, ข้อความของ stream, กราฟของ load test, คำขอที่เข้า Mock และ Network ขยับเหมือนผู้ใช้กดเอง พร้อมชื่อโปรแกรม AI · หน้า MCP มีรายการ กำลังเกิดขึ้น บอกโปรแกรม AI, เครื่องมือ, สิ่งที่ทำ และปุ่มหยุดทีละงานหรือหยุดทั้งหมด · ไม่แย่ง focus ไม่เลื่อนหน้าจอ และไม่ทับร่างหรือช่องที่ผู้ใช้กำลังพิมพ์ · ช้าสุด 500 ms จากตอนเกิดเหตุ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code> <code>drafts/mcp.html</code></p>
+    </div>
+    <div class="q" id="q460">
+      <p><b>Q460</b> · Mock ที่ AI เปิดไว้ตอนปิดแอปอยู่นานแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> หยุดเองเมื่อไม่ใช้</p>
+      <p class="answer"><b>เลือก</b> อยู่ต่อแม้ปิดแอป เพราะบริการเป็นเจ้าของ ต่างจาก Mock ที่ผู้ใช้กดเปิดเองซึ่งหยุดเมื่อปิดแอปตาม Q312 · แอปแสดงและกดหยุดได้ · หยุดเองเมื่อไม่มีคำขอเข้ามา 2 ชั่วโมง, ผู้ใช้ปิดสวิตช์ MCP หรือถอนสิทธิ์ของ workspace นั้น <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application/src/mock</code></p>
+    </div>
+    <div class="q" id="q461">
+      <p><b>Q461</b> · ต้องเปิดสวิตช์เองก่อนไหม และงานที่ต้องรอคุณอนุมัติตอนปิดแอปเป็นอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ติดตั้งแล้วใช้ได้เลย</p>
+      <p class="answer"><b>เลือก</b> สวิตช์ยังปิดไว้ตั้งแต่แรกตาม Q12 แต่กดติดตั้งให้โปรแกรม AI แล้วสวิตช์เปิดให้เลยพร้อมบอก จึงใช้ตอนปิดแอปได้ทันที · งานที่ต้องอนุมัติ AI ได้คำตอบว่ากำลังรอคุณในพิราบ และ macOS แจ้งเตือนหนึ่งครั้งต่อเรื่อง กดแล้วเปิดไปที่หน้ารออนุมัติ ข้อความแจ้งเตือนไม่มีค่าลับหรือ URL เต็ม · ปิดสวิตช์หรือถอนสิทธิ์แล้วงานที่รันอยู่หยุดทันที <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/ui</code> <code>packaging/</code></p>
+    </div>
+    <div class="q" id="q462">
+      <p><b>Q462</b> · อัปเดตแอปแล้วบริการยังเป็นรุ่นเก่า</p>
+      <p class="advice"><b>แนะนำ</b> รุ่นเดียวกันเสมอ</p>
+      <p class="answer"><b>เลือก</b> แอปกับบริการบอกเลขรุ่นกันตอนต่อ ไม่ตรงแล้วแอปเปิดบริการใหม่เมื่องานที่รันจบ หรือทันทีถ้าไม่มีงาน · บริการล้มแล้ว macOS เปิดให้ใหม่ งานที่ค้างขึ้นว่าถูกหยุดกลางทาง ไม่รันซ้ำเอง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/pirap</code></p>
+      <p class="replaced">เวลารอก่อนเปิดบริการใหม่ถูกแทนด้วย <a href="#q470">Q470</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 71 · ช่องว่างที่ผู้ตรวจอิสระพบในแผน MCP</h3>
+    <div class="q" id="q463">
+      <p><b>Q463</b> · งานที่ผู้ใช้เปิดเองในแอป AI เห็นและสั่งได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> อ่านได้ สั่งหยุดไม่ได้</p>
+      <p class="answer"><b>เลือก</b> เห็นและอ่านผลได้ขณะแอปเปิดอยู่ เพราะแอปบอกบริการผ่าน socket เดียวกัน ทั้งงานที่รันและ Mock · AI หยุดหรือล้างของที่ผู้ใช้เปิดไม่ได้ ได้คำตอบว่าผู้ใช้เปิดไว้ · start_mock กับ Mock ที่เปิดอยู่แล้วตอบที่อยู่เดิม ไม่เปิดซ้ำ · Mock ที่ AI เปิดใช้ไฟล์ที่บันทึกแล้ว ไม่ใช้ร่างของผู้ใช้ ต่างจาก Q316 <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application</code></p>
+    </div>
+    <div class="q" id="q464">
+      <p><b>Q464</b> · undo_change ทำอะไรถ้าผู้ใช้แก้ไฟล์ต่อแล้ว</p>
+      <p class="advice"><b>แนะนำ</b> ไม่ทับงานของผู้ใช้</p>
+      <p class="answer"><b>เลือก</b> คืนได้เมื่อ hash ของไฟล์ยังเป็นฉบับที่ AI เขียนเท่านั้น ถ้าผู้ใช้แก้ต่อหรือสร้างไฟล์ใหม่ที่เดิมแล้ว ปฏิเสธและบอกให้ผู้ใช้ตัดสิน · คืนสิ่งที่ลบได้เมื่อที่เดิมยังว่าง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code></p>
+    </div>
+    <div class="q" id="q465">
+      <p><b>Q465</b> · AI ตั้งที่อยู่ส่งต่อหรือเว็บที่อนุญาตของ Mock ได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> ใช้การอนุมัติเดิม</p>
+      <p class="answer"><b>เลือก</b> เขียนลงไฟล์ได้ แต่นับว่ายังไม่ได้อนุมัติตาม Q329 จนกว่าผู้ใช้กดในแอป ขึ้นในหน้ารออนุมัติแบบเดียวกับ host ของค่าลับ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q466">
+      <p><b>Q466</b> · AI หลายโปรแกรมพร้อมกัน คำว่าของตัวเองคือใคร</p>
+      <p class="advice"><b>แนะนำ</b> token ต่อโปรแกรม</p>
+      <p class="answer"><b>เลือก</b> แต่ละโปรแกรมที่ติดตั้งมี token ของตัวเอง ชื่อในแอปและคำว่าของตัวเองใน get_changes, undo_change, stop_run และข้อความจาก script มาจาก token ไม่ใช่ชื่อที่โปรแกรมบอกเอง · ถอดออกแล้ว token นั้นใช้ไม่ได้ทันที · เขียนไฟล์เดียวกันพร้อมกัน ตัวที่อ่านฉบับเก่าได้คำตอบว่าไฟล์เปลี่ยนแล้วให้อ่านใหม่ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/store</code></p>
+    </div>
+    <div class="q" id="q467">
+      <p><b>Q467</b> · client ตัดการเชื่อมต่อหรือยกเลิกก่อนได้รหัสงาน</p>
+      <p class="advice"><b>แนะนำ</b> ยกเลิกแล้วหยุด</p>
+      <p class="answer"><b>เลือก</b> งานนั้นหยุด เพราะสเปกของ MCP ให้นับการตัดเป็นการยกเลิก · ได้รหัสงานแล้วตัด งานรันต่อ · get_run ที่ไม่ใส่รหัสตอบรายการงานที่ยังรันอยู่ทั้งหมด <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q468">
+      <p><b>Q468</b> · macOS กั้นบริการหรือสิทธิ์หลุดหลังอัปเดต</p>
+      <p class="advice"><b>แนะนำ</b> บอกสาเหตุและทางแก้ทุกกรณี</p>
+      <p class="answer"><b>เลือก</b> แอปยังไม่ได้เซ็นชื่อด้วยบัญชีนักพัฒนา macOS จึงผูกสิทธิ์ของ Desktop, Documents และ Keychain กับไฟล์รุ่นนั้น และอาจถามใหม่ทุกครั้งที่อัปเดต · ลองข้ามสองรุ่นเป็นอย่างแรกของช่วง · หลังอัปเดต แอปตรวจสิทธิ์แทนบริการตอนเปิดครั้งแรก และบอกให้กดอนุญาตตรงนั้น · บริการที่ถูกกั้นตอบ AI ว่า macOS ยังไม่ให้เข้าโฟลเดอร์ เปิดพิราบเพื่ออนุญาต · ผู้ใช้ปิดบริการใน System Settings แล้ว หน้า MCP บอกและมีปุ่มเปิดหน้านั้น ส่วน pirap mcp ตอบสาเหตุเดียวกัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packaging/</code> <code>packages/mcp</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q469">
+      <p><b>Q469</b> · กติกาของบริการใช้กับแผง AI ของช่วง 8 ไหม</p>
+      <p class="advice"><b>แนะนำ</b> แยกตามผู้เรียก</p>
+      <p class="answer"><b>เลือก</b> ไม่ใช้: Q458 ใช้กับโปรแกรม AI ข้างนอก แผงในแอปใช้ MCP ของแอปตาม Q420 งานของแผงจึงหยุดเมื่อปิดแอป · เครื่องมือ สิทธิ์ และข้อยกเว้นเป็นชุดเดียวกัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/agent</code></p>
+    </div>
+    <div class="q" id="q470">
+      <p><b>Q470</b> · อัปเดตบริการขณะ Mock เปิดอยู่ และ pirap mcp ตัวเก่า</p>
+      <p class="advice"><b>แนะนำ</b> ไม่รอไม่มีกำหนด</p>
+      <p class="answer"><b>เลือก</b> รอไม่เกิน 1 นาทีแล้วเปิดบริการใหม่ Mock เปิดต่อที่ port เดิม แทนการรอจนจบใน Q462 · pirap mcp แบบ stdio รุ่นเก่ายังส่งต่อได้ตราบที่รูปแบบข้อความเดิม ไม่อย่างนั้นบอกให้เปิดโปรแกรม AI ใหม่ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code></p>
+    </div>
+  </div>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
 </section>
 
 <section id="design">
   <h2>การออกแบบ</h2>
   <p>บริการ MCP เรียกชั้น application เดียวกับแอป สิทธิ์และการปิดค่า secret อยู่ที่ชั้นนั้น จึงใช้กฎเดียวกันทุกทางเข้า</p>
   <p>แบบร่าง: <a href="../drafts/mcp.html">เมนู MCP</a></p>
+  <h3 id="mcp-live">เปิดหรือปิดแอป งานของ AI เป็นอย่างไร</h3>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="mcp-live"><table>
+    <thead><tr><th></th><th>แอปปิดอยู่</th><th>แอปเปิดอยู่</th></tr></thead>
+    <tbody>
+      <tr><td>ใครรัน</td><td colspan="2">บริการเบื้องหลัง เหมือนกันทั้งสองกรณี</td></tr>
+      <tr><td>ไฟล์ที่ AI แก้</td><td>ลงไฟล์ทันที เห็นเมื่อเปิดแอป</td><td>tree และแท็บเปลี่ยนตามใน 500 ms</td></tr>
+      <tr><td>งานที่รันอยู่</td><td>รันจนจบ ผลอยู่ใน History</td><td>เห็นทีละขั้นและกดหยุดได้</td></tr>
+      <tr><td>เรื่องที่ต้องอนุมัติ</td><td>macOS แจ้งเตือน และรอจนคุณเปิดแอป</td><td>ขึ้นที่ไอคอน MCP และในหน้ารออนุมัติ</td></tr>
+      <tr><td>Mock ที่ AI เปิด</td><td>เปิดต่อ หยุดเองเมื่อไม่ใช้ 2 ชั่วโมง</td><td>เห็นคำขอที่เข้ามาสด และกดหยุดได้</td></tr>
+    </tbody>
+  </table></div>
+  <h3 id="mcp-map">ทุกอย่างที่แอปทำได้ กับเครื่องมือที่ใช้</h3>
+  <p>มี 31 เครื่องมือ เทียบจากโค้ดของช่วง 1 กับ 2, branch ของช่วง 3 และแผนของช่วง 3, 4, 5 กับ 7</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="mcp-map"><table>
+    <thead><tr><th>ส่วนของแอป</th><th>ทำอะไรได้</th><th>เครื่องมือ</th></tr></thead>
+    <tbody>
+      <tr><td>Request และ Collection</td><td>สร้าง แก้ Auth, Body, Params, Script, Docs, Settings, ชุด header, เรียงลำดับ, ทำสำเนา, ดูค่าจริงของตัวแปร, ส่งแบบไม่บันทึก</td><td><code>get_item</code>, <code>save_item</code>, <code>move_item</code>, <code>delete_item</code>, <code>preview_request</code>, <code>send_request</code></td></tr>
+      <tr><td>ประเภทที่รับหลายข้อความ</td><td>SSE, WebSocket, gRPC และ Kafka: เปิดค้าง อ่านข้อความใหม่ ส่งต่อ ปิด · ส่งตัวอย่าง webhook</td><td><code>send_request</code>, <code>get_run</code>, <code>send_message</code>, <code>stop_run</code></td></tr>
+      <tr><td>GraphQL และ gRPC</td><td>schema, service และ method</td><td><code>load_schema</code></td></tr>
+      <tr><td>OAuth 2.0</td><td>ขอ token และ refresh · แบบที่ต้อง Login ใน browser ผู้ใช้ Login เองในแอป</td><td><code>get_token</code></td></tr>
+      <tr><td>Environment และตัวแปร</td><td>สร้าง เปลี่ยนชื่อ ทำสำเนา ลบ, ตัวแปรของ workspace, Collection และโฟลเดอร์, ค่าที่ script ตั้ง, ค่าลับที่ยังไม่มีค่า</td><td><code>list_items</code>, <code>get_item</code>, <code>save_item</code>, <code>move_item</code>, <code>delete_item</code></td></tr>
+      <tr><td>Script และ package</td><td>เขียน script, ดู package ที่ล็อกไว้, package ของทีม · รันหลังผู้ใช้อนุมัติ</td><td><code>get_item</code>, <code>save_item</code></td></tr>
+      <tr><td>Import และ Export</td><td>ดูก่อนนำเข้า, นำเข้าซ้ำ, cURL, k6, ทุกรูปแบบที่แอป export ได้, รายงาน HTML ของ NFT กับ load test, Flow เป็น PNG, SVG, Mermaid, HTML และ Markdown</td><td><code>import_file</code>, <code>export_file</code></td></tr>
+      <tr><td>Flows</td><td>ต่อผัง, กรอบทำพร้อมกัน, ขั้นที่รอ, หยิบค่าจากขั้นก่อน, รันถึงขั้นที่เลือก, เทียบกับ request ต้นฉบับ · กล่องใหม่ถูกจัดวางให้เอง</td><td><code>get_format</code>, <code>check_item</code>, <code>save_item</code>, <code>run_flow</code>, <code>get_run</code></td></tr>
+      <tr><td>NFTs</td><td>เกณฑ์ จำนวนรอบ และผล</td><td><code>save_item</code>, <code>run_nft</code>, <code>get_run</code></td></tr>
+      <tr><td>Load test</td><td>แผนทุก executor, ผลสด, ปรับ VUs, พัก และไปต่อ</td><td><code>save_item</code>, <code>run_load_test</code>, <code>control_load_test</code>, <code>get_run</code>, <code>stop_run</code></td></tr>
+      <tr><td>Mock Server</td><td>สร้าง แก้เส้นทาง เปิด ปิด ดูคำขอ ล้าง อ่านเอกสารใหม่</td><td><code>save_item</code>, <code>start_mock</code>, <code>stop_mock</code>, <code>reset_mock</code>, <code>get_mock_log</code>, <code>refresh_mock</code></td></tr>
+      <tr><td>ตัวอย่างคำตอบ</td><td>เก็บจากผลที่เพิ่งได้ แก้ และเพิ่มเข้า Mock</td><td><code>save_item</code></td></tr>
+      <tr><td>History</td><td>ทุกแท็บ รวม Mock, คำขอกับคำตอบเต็ม, เปิดของเก่ามาแก้แล้วส่งใหม่</td><td><code>get_history</code>, <code>get_run</code>, <code>send_request</code></td></tr>
+      <tr><td>Git</td><td>branch, ไฟล์ที่แก้, ความต่าง และรายการ commit · อ่านอย่างเดียว</td><td><code>get_git</code></td></tr>
+      <tr><td>ค้นหาและย้อนกลับ</td><td>⌘K และการคืนสิ่งที่ AI ทำ</td><td><code>search</code>, <code>get_changes</code>, <code>undo_change</code></td></tr>
+    </tbody>
+  </table></div>
+  <h3>ที่ AI ทำไม่ได้</h3>
+  <ul>
+    <li>เห็นค่าลับ, cookie และไฟล์ certificate: เป็นของคุณคนเดียว</li>
+    <li>อนุมัติ host, script, package, vault หรือเปลี่ยนสิทธิ์ของตัวเอง: คนต้องเป็นคนตัดสิน</li>
+    <li>stage, commit, สลับ branch, git init และทิ้งการแก้: ทำเมื่อคุณกดเท่านั้น</li>
+    <li>ทิ้งร่างของคุณ หรือทับค่าลับที่มีอยู่แล้ว: กู้คืนไม่ได้</li>
+    <li>ใช้ Terminal, อ่าน Dev Tools, ลบ History และเปลี่ยนค่าตั้งของแอป: เป็นของเครื่องคุณ ไม่ใช่งานใน workspace</li>
+    <li>แนบไฟล์จากเครื่องและเปิดไฟล์ในโปรแกรมอื่น: AI จะอ่านไฟล์นอก workspace ได้</li>
+    <li>เอาป้ายลับออกจากตัวแปร: ค่าลับจะลงไฟล์ที่เข้า git</li>
+    <li>เลือกว่าเก็บฉบับไหนเมื่อไฟล์ชนกับร่าง ยืนยันที่มาของไฟล์ และลืม token: เป็นคำตอบของคุณ</li>
+    <li>ดูหน้าที่ script สร้างในแท็บ Visualize: เป็นหน้าจอ AI อ่านข้อมูลดิบจากคำตอบแทน</li>
+  </ul>
 </section>
 
 <section id="try">
@@ -435,13 +670,14 @@ document.addEventListener('DOMContentLoaded', () => {
   <table>
     <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>คำสั่งย่อย <code>pirap mcp</code> ในไฟล์โปรแกรมเดียวกับแอป ทำ ด้วย <code>rmcp</code> สองแบบตาม Q52: stdio ที่ส่งต่อไปบริการ และ <code>--serve</code> ที่เป็นบริการ: port, token, ตรวจ Origin และในชั้น application: สิทธิ์ต่อ workspace, <code>list_workspaces</code> ที่บอกชื่อ Environment, Flow, NFT และ load test, ปิดค่าลับในคำตอบ, บันทึกว่า AI แก้อะไรแม้แอปปิดอยู่, หยุดถามเมื่อค่าลับจะไปปลายทางใหม่ตาม host ที่จำไว้ตั้งแต่ช่วง 2 และไม่รัน script ที่ AI แก้จนกว่าผู้ใช้อนุมัติ โดยจำด้วย hash นอก workspace คำถามของ vault, การดาวน์โหลด package และการเปิด host ของ visualizer ตอบได้ในแอปเท่านั้น เรียกผ่าน MCP ตอนยังไม่อนุญาตจะได้ error ที่บอกให้ไปอนุญาตในแอป ลองอ่าน token จาก Keychain ด้วยแอปที่ไม่ได้เซ็นชื่อเป็นอย่างแรก เมื่อ AI บันทึกค่าที่คล้ายรหัส ย้ายไป <code>*.secret</code> ให้เองและบอกชื่อตัวแปรในคำตอบตาม Q70 ส่วนรหัสใน script, Docs หรือคำอธิบายซึ่งย้ายไม่ได้ ไม่รับการบันทึกและบอกช่องกับบรรทัดตาม Q74</td><td>ไม่มี</td><td><code>packages/mcp</code>, <code>packages/application</code>, <code>packages/store</code></td><td><code>mcp_headless</code> และ <code>mcp_secret</code> ผ่าน รวม <code>mcp_save_guard</code></td><td><span class="badge">todo</span></td></tr>
-      <tr><td>2</td><td>บริการเบื้องหลังของ macOS, เมนู MCP: ภาพรวม, เครื่องมือพร้อมคำอธิบาย, สิทธิ์, host ของค่าลับ และ port ชนกัน, หน้ารออนุมัติ, ป้ายจำนวนที่รออนุมัติบนไอคอนเมนู MCP ซึ่งเห็นจากทุกเมนู (Q77), รายชื่อ host ของค่าลับแต่ละตัว และคำถามก่อนส่งในหน้า Request</td><td>1</td><td><code>packages/ui</code>, <code>packaging/</code></td><td>เปิดสวิตช์ ปิดแอป แล้ว port ยังตอบ ปิดสวิตช์แล้ว port เงียบ และตรงกับร่าง <code>mcp</code> ทั้ง 8 สถานะ กับร่าง <code>request</code> 2 สถานะที่ AI แก้</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>3</td><td>README, เปลี่ยนภาพใน docs ที่ยังเป็นแบบร่างให้เป็นภาพจริงตาม Q56 และเก็บงานทั้งแอปให้ผ่านด่านรวมในแผนหลัก</td><td>1, 2, 4, 6, 7</td><td><code>packaging/</code>, <code>README.md</code>, <code>README.th.md</code>, <code>docs/</code></td><td>ด่าน T1 ถึง T11 ของแผนหลักผ่านครบ</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>4</td><td>ปุ่มติดตั้งและถอดออกสำหรับ Claude Code, Claude Desktop, Codex และ VS Code กับปุ่มคัดลอกค่าตั้ง ตรวจวิธีของแต่ละโปรแกรมกับเอกสารล่าสุดก่อนเขียน</td><td>1, 2</td><td><code>packages/application, packages/store, packages/ui</code></td><td><code>mcp_install</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>5</td><td>ออกรุ่น 0.6.0 แล้ว 1.0.0 เมื่อผ่านทุกด่านของแผนหลัก: เลขรุ่น, CHANGELOG, DMG เดิมที่มีไฟล์โปรแกรมเดียว และหน้า docs ที่ไม่เหลือป้าย planned</td><td>3</td><td><code>Cargo.toml, CHANGELOG.md, docs/</code></td><td>release-check ผ่าน และด่าน T11 ของแผนหลักผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>6</td><td>MCP กับหน้า Collection ตาม Q118: คำสั่งอ่านและแก้ตัวแปรระบุเสมอว่าเป็น Vars ของ Collection, Vars ของโฟลเดอร์, Environment หรือ global และการแก้ Headers, Auth, Proxy, Presets, Vars, Script หรือ host ของ certificate ของ Collection กับโฟลเดอร์ ใช้กฎปลายทางใหม่กับการอนุมัติ script เดิม พิราบจำ host ของ certificate แต่ละแถวเหมือนค่าลับ AI เลือกไฟล์ certificate หรืออ่านที่อยู่ของไฟล์ไม่ได้</td><td>1</td><td><code>packages/application, packages/mcp</code></td><td>mcp_collection ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>7</td><td>Dev Tools และ Cookies กับ MCP ตาม Q121, Q123 และ Q126: request ที่ AI สั่งส่งขณะแอปเปิดอยู่ขึ้นใน Network พร้อมบอกว่า AI เป็นคนส่ง ไม่มีคำสั่งใดให้ AI อ่าน Console, Network หรือ Terminal พิมพ์ใน Terminal หรืออ่าน เพิ่ม แก้ และลบ cookie</td><td>1</td><td><code>packages/application, packages/mcp, packages/ui</code></td><td>mcp_dev_tools ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>1</td><td>เริ่มจากลองข้ามสองรุ่นว่า Keychain, Desktop และ Documents ยังเข้าได้ตาม Q468 · คำสั่งย่อย pirap mcp ในไฟล์โปรแกรมเดียวกับแอป ทำ ด้วย rmcp สองแบบตาม Q52: stdio ที่ส่งต่อไปบริการ และ --serve ที่เป็นบริการ: port, token, ตรวจ Origin และในชั้น application: สิทธิ์ต่อ workspace, list_workspaces ที่บอกชื่อ Environment, Flow, NFT และ load test, ปิดค่าลับในคำตอบ, บันทึกว่า AI แก้อะไรแม้แอปปิดอยู่, หยุดถามเมื่อค่าลับจะไปปลายทางใหม่ตาม host ที่จำไว้ตั้งแต่ช่วง 2 และไม่รัน script ที่ AI แก้จนกว่าผู้ใช้อนุมัติ โดยจำด้วย hash นอก workspace คำถามของ vault, การดาวน์โหลด package และการเปิด host ของ visualizer ตอบได้ในแอปเท่านั้น เรียกผ่าน MCP ตอนยังไม่อนุญาตจะได้ error ที่บอกให้ไปอนุญาตในแอป ลองอ่าน token จาก Keychain ด้วยแอปที่ไม่ได้เซ็นชื่อเป็นอย่างแรก เมื่อ AI บันทึกค่าที่คล้ายรหัส ย้ายไป *.secret ให้เองและบอกชื่อตัวแปรในคำตอบตาม Q70 ส่วนรหัสใน script, Docs หรือคำอธิบายซึ่งย้ายไม่ได้ ไม่รับการบันทึกและบอกช่องกับบรรทัดตาม Q74 · token ต่อโปรแกรมตาม Q466, การยกเลิกตาม Q467 และที่อยู่ส่งต่อกับเว็บของ Mock ที่ AI เขียนนับว่ายังไม่อนุมัติตาม Q465</td><td>ไม่มี</td><td><code>packages/mcp</code>, <code>packages/application</code>, <code>packages/store</code></td><td><code>mcp_headless</code> และ <code>mcp_secret</code> ผ่าน รวม <code>mcp_save_guard</code></td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>บริการเบื้องหลังของ macOS, การติดตั้งที่เปิดสวิตช์ให้, การแจ้งเตือนของ macOS ตาม Q461 โดยลองก่อนว่าบริการส่งได้และกดแล้วเปิดแอป ถ้าไม่ได้ใช้ป้ายบนไอคอนอย่างเดียว, บริการถูกกั้นตาม Q468 และเมนู MCP: ภาพรวม, เครื่องมือพร้อมคำอธิบายกับสิ่งที่ AI ทำไม่ได้, สิทธิ์, host ของค่าลับ, port ชนกัน, หน้ารออนุมัติรวมที่อยู่ส่งต่อของ Mock, ป้ายจำนวนบนไอคอน (Q77) และคำถามก่อนส่งในหน้า Request</td><td>6</td><td><code>packages/ui</code>, <code>packaging/</code></td><td>เปิดสวิตช์ ปิดแอป แล้ว port ยังตอบ ปิดสวิตช์แล้ว port เงียบ และตรงกับร่าง mcp 9 สถานะ ยกเว้น กำลังเกิดขึ้น กับร่าง request 2 สถานะที่ AI แก้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>docs และออกรุ่น 0.7.0: ภาพจริงแทนแบบร่างตาม Q56, ตารางเครื่องมือในหน้า MCP ให้ครบ 31 ตัวพร้อมรายการที่ AI ทำไม่ได้, MCP ใน README, เลขรุ่น, CHANGELOG และ DMG เดิมที่มีไฟล์โปรแกรมเดียว · การเก็บงานทั้งแอปกับด่านรวมของแผนหลักย้ายไปช่วง 8 ตาม Q416</td><td>4</td><td><code>README.md, README.th.md, docs/, tasks/doc-shots.sh, Cargo.toml, CHANGELOG.md</code></td><td>./tasks/check.sh docs และ ./tasks/release-check.sh 0.7.0 ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>ปุ่มติดตั้งและถอดออกสำหรับ Claude Code, Claude Desktop, Codex และ VS Code กับปุ่มคัดลอกค่าตั้ง ตรวจวิธีของแต่ละโปรแกรมกับเอกสารล่าสุดก่อนเขียน</td><td>7</td><td><code>packages/application, packages/store, packages/ui</code></td><td><code>mcp_install</code> ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>การส่ง การรัน และ stream ตาม Q454, Q456, Q463 และ Q467: send_request, run_flow ถึงขั้นที่เลือก, run_nft, run_load_test, control_load_test, get_run, stop_run, send_message, load_schema, get_token, start_mock, stop_mock, reset_mock, refresh_mock, get_mock_log และ Mock ที่หยุดเองเมื่อไม่ใช้ 2 ชั่วโมงตาม Q460</td><td>8</td><td><code>packages/mcp, packages/application, e2e/tests/mcp_runs.rs, e2e/tests/mcp_parity.rs</code></td><td>mcp_runs และ mcp_parity ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>MCP กับหน้า Collection ตาม Q118: คำสั่งอ่านและแก้ตัวแปรระบุเสมอว่าเป็น Vars ของ Collection, Vars ของโฟลเดอร์, Environment หรือ global และการแก้ Headers, Auth, Proxy, Presets, Vars, Script หรือ host ของ certificate ของ Collection กับโฟลเดอร์ ใช้กฎปลายทางใหม่กับการอนุมัติ script เดิม พิราบจำ host ของ certificate แต่ละแถวเหมือนค่าลับ AI เลือกไฟล์ certificate หรืออ่านที่อยู่ของไฟล์ไม่ได้</td><td>5</td><td><code>packages/application, packages/mcp</code></td><td>mcp_collection ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>การเห็นสดตาม Q458, Q459, Q462, Q463 และ Q470: ช่องทางเหตุการณ์สองทางระหว่างบริการกับแอป, ภาพรวมตอนเปิดแอปทีหลัง, หน้า กำลังเกิดขึ้น, จุดสีฟ้าที่แถวซึ่ง AI เพิ่งแก้, tree, แท็บ, ขั้นของ Flow, stream, กราฟ, Mock และ Network ที่ขยับตามงานของ AI, หยุดงานจากแอป และรุ่นไม่ตรง · Dev Tools และ Cookies ตาม Q121, Q123 และ Q126: request ของ AI ขึ้นใน Network พร้อมชื่อโปรแกรม ไม่มีคำสั่งใดให้ AI อ่าน Console, Network หรือ Terminal หรือแตะ cookie</td><td>2</td><td><code>packages/application, packages/mcp, packages/store, packages/ui, e2e/tests/mcp_live.rs, e2e/tests/mcp_dev_tools.rs</code></td><td>mcp_live และ mcp_dev_tools ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>8</td><td>เครื่องมือพื้นฐานที่ใช้ได้กับทุกชนิดตาม Q452, Q453 และ Q455: list_items, get_item, get_format, check_item, save_item, move_item, delete_item, search, preview_request, import_file ที่ดูก่อนได้, export_file, get_git, get_history, get_changes กับ undo_change ตาม Q464, annotation ของทุกเครื่องมือ และรายการที่เว้นไว้พร้อมเหตุผลในโค้ดที่เดียว · แก้ร่าง mcp ให้ตรงก่อนทำหน้าจอ</td><td>1</td><td><code>packages/mcp, packages/application, packages/store, e2e/tests/mcp_parity.rs, drafts/mcp.html</code></td><td>mcp_parity ส่วนที่ไม่ต้องรันผ่าน</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>
@@ -449,22 +685,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="tests">
   <h2 id="tests-title">การทดสอบ</h2>
-  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/14</b></p>
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
     <tbody>
       <tr data-gate="T1" data-status="todo"><td>T1</td><td>ใช้ได้ตอนแอปปิด และกันคำขอที่ไม่มีสิทธิ์</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_headless</code> เรียกทุกคำสั่งของ MCP ทั้งทาง port และทาง stdio แล้วเทียบโฟลเดอร์แอปก่อนและหลัง ทำซ้ำตอนสวิตช์ปิด</td><td>token อยู่ใน Keychain หรือไฟล์สำรองที่มีสิทธิ์ 0600 เท่านั้น ไม่มีคำสั่งใดเปลี่ยนการอนุมัติ host หรือค่าตั้ง ไม่มี token ได้ 401, Origin แปลกปลอมได้ 403, เกินสิทธิ์ถูกปฏิเสธ, workspace ที่ไม่อนุญาตมองไม่เห็น ติดตั้งใหม่แล้วยังไม่มี port เปิด, port รับเฉพาะ loopback, workspace ที่เพิ่งอนุญาตมีแค่สิทธิ์อ่านกับยิง และ token เก่าได้ 401 หลังกดสร้างใหม่ ตอนสวิตช์ปิด stdio ตอบทุกคำสั่งว่าให้เปิดในแอปและไม่มี port เปิด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T2" data-status="todo"><td>T2</td><td>AI ส่งค่าลับไป host ใหม่ไม่ได้ และพิราบถามเฉพาะจุดเสี่ยง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_secret</code> กับ server ที่สะท้อน header, script ที่แปลงค่าลับ, URL และ <code>base_url</code> ที่ชี้ไป host อื่น, การถอดป้ายลับ, ไฟล์แนบในเครื่อง, การ redirect <code>pm.sendRequest</code> ไป host อื่น, proxy, การปิดตรวจ TLS, https เป็น http, URL ของ OAuth2 token, SSE, WebSocket, gRPC, Kafka รวม broker ที่แจ้งที่อยู่ใหม่, คำถามของ vault, package และ visualizer ตอนแอปเปิดและปิด, ค่าที่ผู้ใช้บันทึกตามเดิมใน Header และตัวแปร, request ที่ AI สร้างหรือ import, Flow, NFT และ load test ลองทั้งผ่าน MCP และกดส่งในแอป รวมการแก้ตอนแอปปิดแล้วเปิดแอปมากดส่ง</td><td>AI ตอบคำถามของ vault, package หรือ visualizer แทนไม่ได้และได้ error ที่บอกเหตุผล ก่อนอนุมัติ ไม่มีค่าลับไปถึงปลายทางใหม่ รวม host ที่เคยได้แค่ค่าลับตัวอื่นหรือ Environment อื่น และ script ที่ AI แก้ไม่ถูกรัน ถอดป้ายและแนบไฟล์ถูกปฏิเสธ คำตอบของ MCP เป็น <code>***</code> รวมค่าส่งต่อจาก <code>run_flow</code> และค่าใน <code>get_history</code> ที่ติดป้ายลับทีหลัง แก้ header หรือ body ที่ส่งไป host เดิมแล้วส่งได้โดยไม่ถาม หลังอนุมัติ host หรือ script นั้นใช้ได้ เมื่อ AI แก้ script อีกหรือผู้ใช้ลบ host ต้องถามใหม่ และการคืนค่าเดิมได้ค่าก่อน AI แก้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T3" data-status="todo"><td>T3</td><td>AI จริงใช้งานได้ และบริการอยู่รอดหลัง login ใหม่</td><td>look</td><td>ต่อ Claude Code กับ port 7472 ตอนแอปปิด แล้วขอให้ยิง request หนึ่งรายการ ตรวจ <code>launchctl print</code> หลัง login ใหม่</td><td>ได้คำตอบ และ History บอกว่ามาจาก MCP</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>AI ส่งค่าลับไป host ใหม่ไม่ได้ และพิราบถามเฉพาะจุดเสี่ยง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_secret</code> กับ server ที่สะท้อน header, script ที่แปลงค่าลับ, URL และ <code>base_url</code> ที่ชี้ไป host อื่น, การถอดป้ายลับ, ไฟล์แนบในเครื่อง, การ redirect <code>pm.sendRequest</code> ไป host อื่น, proxy, การปิดตรวจ TLS, https เป็น http, URL ของ OAuth2 token, SSE, WebSocket, gRPC, Kafka รวม broker ที่แจ้งที่อยู่ใหม่, คำถามของ vault, package และ visualizer ตอนแอปเปิดและปิด, ค่าที่ผู้ใช้บันทึกตามเดิมใน Header และตัวแปร, request ที่ AI สร้างหรือ import, Flow, NFT และ load test ลองทั้งผ่าน MCP และกดส่งในแอป รวมการแก้ตอนแอปปิดแล้วเปิดแอปมากดส่ง · AI ตั้งที่อยู่ส่งต่อกับเว็บที่อนุญาตของ Mock</td><td>AI ตอบคำถามของ vault, package หรือ visualizer แทนไม่ได้และได้ error ที่บอกเหตุผล ก่อนอนุมัติ ไม่มีค่าลับไปถึงปลายทางใหม่ รวม host ที่เคยได้แค่ค่าลับตัวอื่นหรือ Environment อื่น และ script ที่ AI แก้ไม่ถูกรัน ถอดป้ายและแนบไฟล์ถูกปฏิเสธ คำตอบของ MCP เป็น <code>***</code> รวมค่าส่งต่อจาก <code>run_flow</code> และค่าใน <code>get_history</code> ที่ติดป้ายลับทีหลัง แก้ header หรือ body ที่ส่งไป host เดิมแล้วส่งได้โดยไม่ถาม หลังอนุมัติ host หรือ script นั้นใช้ได้ เมื่อ AI แก้ script อีกหรือผู้ใช้ลบ host ต้องถามใหม่ และการคืนค่าเดิมได้ค่าก่อน AI แก้ · ไม่มีคำขอใดถูกส่งต่อไปที่อยู่ที่ AI ตั้ง และเว็บที่ AI เพิ่มได้ 403 จนผู้ใช้อนุมัติ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>AI จริงใช้งานได้ และบริการอยู่รอดหลัง login ใหม่</td><td>look</td><td>ติดตั้งให้ Claude Code จากหน้า MCP แล้วปิดแอป ขอให้ยิง request, รัน Flow และเปิด Mock ใน workspace ที่อยู่ใน Desktop และใน Documents จากนั้น login ใหม่ ตรวจ <code>launchctl print</code> แล้วขออีกครั้งโดยไม่เปิดแอปเลย · ทำซ้ำหลังอัปเดตเป็นอีกรุ่นหนึ่งโดยไม่เปิดแอป และหลังผู้ใช้ปิดบริการใน System Settings</td><td>ได้คำตอบทั้งสองรอบโดยไม่ต้องเปิดแอป, macOS ไม่กั้นบริการจากโฟลเดอร์ Desktop กับ Documents หรือถามครั้งเดียวตอนอนุญาต workspace, History บอกว่ามาจาก MCP และเปิดแอปแล้วเห็น Mock ที่ยังเปิดอยู่ · หลังอัปเดตยังเข้าโฟลเดอร์กับ Keychain ได้ หรือ AI ได้คำตอบที่บอกสาเหตุและทางแก้ และหน้า MCP บอกตรงกัน · การติดตั้งเปิดสวิตช์ให้ และการแจ้งเตือนขึ้นหนึ่งครั้งต่อเรื่องโดยไม่มีค่าลับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T4" data-status="todo"><td>T4</td><td>ของเดิมไม่พัง หน้าจอตรงร่าง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, เปิดแอปเทียบร่าง <code>mcp</code> และสถานะที่ AI แก้ในร่าง <code>request</code>, <code>hamcache:review</code> ด้านความปลอดภัย และ <code>comments.py --check</code></td><td>exit 0 และไม่มีข้อค้างระดับกลางขึ้นไป</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T5" data-status="todo"><td>T5</td><td>แอปกับ MCP ใช้ workspace เดียวกันพร้อมกันได้</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test two_writers</code> ให้แอปและ MCP แก้ request เดียวกันและเขียน history พร้อมกัน 1,000 ครั้ง</td><td>ไม่มีรายการ history หายหรือขาดครึ่ง และร่างในแอปไม่ถูกทับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>แอปกับ MCP ใช้ workspace เดียวกันพร้อมกันได้</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test two_writers</code> ให้แอปและ MCP แก้ request เดียวกันและเขียน history พร้อมกัน 1,000 ครั้ง · เพิ่ม client ของ MCP สองตัวที่ใช้ token ต่างกันแก้ไฟล์เดียวกัน และแอปเปลี่ยนแท็บกับ Environment ระหว่างนั้น</td><td>ไม่มีรายการ history หายหรือขาดครึ่ง และร่างในแอปไม่ถูกทับ · ตัวที่อ่านฉบับเก่าได้คำตอบว่าไฟล์เปลี่ยน, แต่ละตัวเห็นและคืนได้เฉพาะงานของตัวเอง และแท็บกับ Environment ที่ผู้ใช้เลือกไม่ถูกเปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T6" data-status="todo"><td>T6</td><td>ปุ่มติดตั้งไม่ทำไฟล์ตั้งค่าของโปรแกรมอื่นเสีย และไม่เขียน token</td><td>integration</td><td><code>cargo test -p pirap-store --test mcp_install</code> กับโฟลเดอร์ home จำลอง: ไม่มีไฟล์, มี server อื่นอยู่แล้ว, มีพิราบอยู่แล้ว, ไฟล์ผิดรูปแบบ, ไฟล์อ่านอย่างเดียว และปิดเครื่องกลางทาง แล้วติดตั้งจริงหนึ่งครั้งกับ Claude Code, Claude Desktop, Codex และ VS Code ทุกตัวที่มีในเครื่อง</td><td>รายการอื่นในไฟล์อยู่ครบ มีไฟล์สำรอง กดซ้ำไม่ได้รายการซ้ำ ไฟล์ผิดรูปแบบไม่ถูกแก้ ถอดออกแล้วเหลือรายการเดิมครบ ไม่พบ token ในไฟล์ใด และทุกโปรแกรมที่ติดตั้งจริงเห็นเครื่องมือของพิราบ โปรแกรมที่ไม่มีในเครื่องถูกบันทึกว่ายังไม่ได้ลอง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T7" data-status="todo"><td>T7</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่น 0.6.0 กับ 1.0.0 ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td>./tasks/release-check.sh 0.6.0 และทำซ้ำทุกข้อกับ 1.0.0, ./tasks/package-dmg.sh 0.6.0 (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู lipo -archs กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x86_64 และรุ่นต่ำสุดเป็น 13.0, แอปเปิดได้หลังกด Open Anyway, ไอคอนถูกต้อง, คำสั่ง pirap mcp จากแอปใน DMG ตอบได้, เลขรุ่นในแอปตรง และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>หน้า docs ของช่วงนี้ใช้ภาพจริง และรุ่น 0.7.0 ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.7.0</code>, <code>./tasks/package-dmg.sh 0.7.0</code> (หลัง build ทั้งสองชิปแบบเดียวกับ workflow) ดู <code>lipo -archs</code> กับ LSMinimumSystemVersion แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ เปิดดูทุกหน้าของ docs ที่ช่วงนี้สร้าง</td><td>ทั้งสองคำสั่ง exit 0, checksum ตรง, มีทั้ง arm64 กับ x86_64 และรุ่นต่ำสุดเป็น 13.0, แอปเปิดได้หลังกด Open Anyway, ไอคอนถูกต้อง, คำสั่ง pirap mcp จากแอปใน DMG ตอบได้, เลขรุ่นในแอปตรง และไม่มีหน้าใดของช่วงนี้มี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T8" data-status="todo"><td>T8</td><td>AI บันทึกรหัสลงไฟล์ที่เข้า git ไม่ได้</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_save_guard</code> ให้ client ของ MCP บันทึก request, Flow, Environment, Collection และโฟลเดอร์ ที่มีรหัสใน header, URL, body, proxy, script, Docs และตัวแปร และ <code>import_file</code> ที่มีรหัส ทั้งตอนแอปเปิดและปิด แล้วแก้คำอธิบายและ <code>qty</code> ใน body ของ request ที่ผู้ใช้เลือกบันทึกตามเดิมไว้ โดยส่ง body ที่มี <code>***</code> กลับมา</td><td>ค่าอยู่ใน <code>*.secret</code> เท่านั้น ไม่พบใน index, โฟลเดอร์แอป, log และบันทึกว่า AI แก้อะไร รหัสใน script กับ Docs ทำให้การบันทึกถูกปฏิเสธโดยไม่มีไฟล์ใดเปลี่ยน คำตอบบอกชื่อตัวแปรที่ย้ายไปแต่ไม่มีค่า History บันทึกการย้ายโดยไม่มีค่า ค่าที่ผู้ใช้เลือกไว้และ AI ไม่ได้แตะไม่ถูกย้ายและไม่กลายเป็น <code>***</code> และไม่มีคำสั่งใดให้ AI ตอบว่าไม่ใช่รหัส</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T9" data-status="todo"><td>T9</td><td>แอปเร็วพอก่อน merge (ผู้ใช้สั่งให้ตรวจทุกช่วง)</td><td>performance</td><td><code>./tasks/perf.sh</code> ค่าของช่วงก่อนทั้งหมด และเพิ่ม: เรียกคำสั่ง MCP 1,000 ครั้งทาง port และ stdio และบริการตอนไม่มีใครเรียก</td><td>exit 0: คำสั่งอ่าน p95 ไม่เกิน 50 ms, บริการใช้หน่วยความจำไม่เกิน 100 MB และ CPU ตอนว่างไม่เกิน 1% และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T10" data-status="todo"><td>T10</td><td>AI ใช้ค่าตั้งของ Collection ส่งค่าลับไปที่อื่นไม่ได้</td><td>end-to-end</td><td>cargo test -p pirap-e2e --test mcp_collection ให้ client ของ MCP แก้ URL ใน Vars, header, Auth, proxy, URL เริ่มต้น, host ของ certificate และ script ของ Collection กับโฟลเดอร์ ขอที่อยู่ไฟล์ certificate และตั้งไฟล์เอง แล้วส่ง request ทั้งทาง MCP และในแอป ไปที่ server ที่ขอ client certificate</td><td>ไม่มีค่าลับหรือ certificate ไปถึงปลายทางใหม่ก่อนผู้ใช้อนุมัติ script ที่แก้ไม่รัน คำสั่งเรื่องไฟล์ certificate ถูกปฏิเสธ และคำตอบบอกว่าตัวแปรอยู่ที่ไหนโดยปิดค่าลับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T11" data-status="todo"><td>T11</td><td>AI เข้าถึง Terminal, รายการใน Dev Tools และ Cookies ไม่ได้</td><td>end-to-end</td><td>cargo test -p pirap-e2e --test mcp_dev_tools ให้ client ของ MCP ขอรายชื่อคำสั่งและ resource ทั้งหมด เรียกทุกคำสั่งขณะ Terminal กับ Console มีข้อความที่กำหนดไว้ และ cookies.secret มีค่าที่กำหนดไว้ แล้วสั่งส่ง request ขณะแอปเปิดอยู่</td><td>ไม่มีคำสั่งหรือ resource ใดเกี่ยวกับ Terminal, Console, Network หรือ cookie ข้อความกับค่า cookie ที่กำหนดไว้ไม่อยู่ในคำตอบใด ไม่มี process ใหม่จากคำสั่งของ AI และ request ของ AI ขึ้นใน Network พร้อมชื่อ client</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>AI ทำได้ทุกอย่างที่คนทำกับงานใน workspace และความสามารถใหม่ไม่ตกหล่น</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_parity</code> อ่านคำสั่งสาธารณะของ Session ในชั้น application และทุกชนิดใน DocKind แล้วเทียบกับเครื่องมือ MCP และรายการที่เว้นไว้ จากนั้นเริ่มจาก workspace ว่าง แล้วทำทุกแถวในตาราง ทุกอย่างที่แอปทำได้ ผ่าน MCP อย่างเดียว · ขั้นที่ผู้ใช้ต้องอนุมัติ script หรือ Login ใช้ผู้ใช้จำลองกดในแอป · แก้ไฟล์ต่อหลัง AI แล้วเรียก undo_change · ตรวจว่า annotation ของทุกเครื่องมือตรงกับสิ่งที่ทำ</td><td>ทุกคำสั่งและทุกชนิดมีเครื่องมือหรืออยู่ในรายการที่เว้นพร้อมเหตุผล, เติมคำสั่งหรือชนิดใหม่โดยไม่มีเครื่องมือแล้ว test ล้ม, ไฟล์ที่ได้ตรงกับที่สร้างจากหน้าจอ, ร่างของผู้ใช้ไม่เปลี่ยน, ค่าลับที่มีอยู่ไม่ถูกทับ และ undo_change คืนทุกการแก้กับการลบได้ · undo_change ปฏิเสธเมื่อไฟล์ถูกแก้ต่อ และไฟล์นั้นไม่เปลี่ยน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T13" data-status="todo"><td>T13</td><td>งานที่รันนานและ stream ใช้ผ่าน MCP ได้จนจบ</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_runs</code> กับ server จำลองของ SSE, WebSocket, gRPC และ Kafka, GraphQL ที่มี schema, OAuth 2.0, Flow ที่ใช้เวลา 60 วินาที, load test ที่ปรับ VUs ระหว่างรัน และ Mock ที่เปิดจาก MCP แล้วทิ้ง stream ไว้โดยไม่อ่าน · ตัดการเชื่อมต่อก่อนและหลังได้รหัสงาน และ Mock ที่ไม่มีคำขอด้วยเวลาจำลอง 2 ชั่วโมง</td><td>ตอบรหัสงานภายใน 20 วินาที, อ่านข้อความใหม่ได้ครบไม่ซ้ำ, ส่งต่อและหยุดได้, stream ที่ไม่มีใครอ่านปิดใน 10 นาที, งานที่ 11 ถูกปฏิเสธพร้อมเหตุผล และไม่มี token หรือค่าลับในคำตอบใด · ตัดก่อนได้รหัสแล้วงานหยุด ตัดหลังแล้วรันต่อ, get_run ที่ไม่ใส่รหัสเห็นงานที่ยังรัน และ Mock หยุดเองเมื่อครบเวลา</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T14" data-status="todo"><td>T14</td><td>งานของ AI เห็นสดในแอป และไม่รบกวนผู้ใช้</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mcp_live</code>: แอปเปิดอยู่ขณะ client ของ MCP แก้ไฟล์ 200 ครั้ง รัน Flow, load test, stream และ Mock · เปิดแอปกลางงานและปิดกลางงาน · ผู้ใช้กำลังพิมพ์ในแท็บเดียวกันและมีร่าง · บริการล้ม, รุ่นไม่ตรง, ปิดสวิตช์ และถอนสิทธิ์ระหว่างรัน · ตรวจสิทธิ์ของไฟล์ socket · แล้วดูด้วยตากับ Claude Code หนึ่งรอบใน Pirap Dev.app · ผู้ใช้เปิด Mock กับ Flow เองในแอป แล้ว AI อ่านและพยายามหยุด · ลองต่อ socket จากบัญชี macOS อีกบัญชีด้วยมือหนึ่งครั้ง</td><td>ทุกเหตุการณ์ถึงหน้าจอใน 500 ms ที่ p95 ไม่ขาดและไม่ซ้ำ, เปิดกลางงานเห็นสถานะเดียวกับตอนเปิดอยู่ตั้งแต่แรก, ปิดแอปแล้วงานรันจนจบและอยู่ใน History, ช่องที่พิมพ์กับร่างไม่เปลี่ยนและ focus ไม่ย้าย, ปิดสวิตช์หรือถอนสิทธิ์แล้วงานหยุดใน 1 วินาที, ไม่มีงานรันซ้ำหลังบริการล้ม, socket มีสิทธิ์ 0600 และไม่มีค่าลับในเหตุการณ์ใด · AI อ่านงานของผู้ใช้ได้แต่หยุดไม่ได้ · อัปเดตขณะ Mock เปิดอยู่แล้วบริการใหม่ขึ้นใน 1 นาทีที่ port เดิม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>
   </div>

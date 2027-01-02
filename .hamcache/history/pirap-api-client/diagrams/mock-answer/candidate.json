@@ -1,0 +1,223 @@
+{
+ "schema_version": 2,
+ "diagram_type": "workflow",
+ "meta": {
+  "title": "Mock ตอบคำขอหนึ่งครั้งอย่างไร",
+  "locale": "th",
+  "output": "mock-answer.html",
+  "quality_profile": "showcase",
+  "legend": {
+   "entries": {
+    "external": {
+     "label": "อยู่นอก Mock"
+    },
+    "backend": {
+     "label": "ขั้นของ Mock"
+    },
+    "security": {
+     "label": "ถูกปฏิเสธ"
+    }
+   }
+  }
+ },
+ "lanes": [
+  {
+   "id": "app",
+   "label": "แอปของผู้ใช้"
+  },
+  {
+   "id": "mock",
+   "label": "Mock ในเครื่อง"
+  },
+  {
+   "id": "real",
+   "label": "เมื่อไม่มีเส้นทาง"
+  },
+  {
+   "id": "EX",
+   "label": "ปฏิเสธ",
+   "variant": "exception"
+  }
+ ],
+ "mainPath": [
+  "ask",
+  "guard",
+  "path",
+  "pick",
+  "fill",
+  "got"
+ ],
+ "nodes": [
+  {
+   "id": "ask",
+   "lane": "app",
+   "col": 0,
+   "type": "external",
+   "icon": "mobile",
+   "label": "ส่งคำขอ",
+   "sublabel": "localhost:4010"
+  },
+  {
+   "id": "guard",
+   "lane": "mock",
+   "col": 0,
+   "type": "backend",
+   "icon": "lock",
+   "label": "ตรวจผู้เรียก",
+   "sublabel": "Host และเว็บ"
+  },
+  {
+   "id": "path",
+   "lane": "mock",
+   "col": 1,
+   "type": "backend",
+   "icon": "search",
+   "label": "หาเส้นทาง",
+   "sublabel": "method และ path"
+  },
+  {
+   "id": "pick",
+   "lane": "mock",
+   "col": 3,
+   "type": "backend",
+   "icon": "filter",
+   "label": "เลือกคำตอบ",
+   "sublabel": "เงื่อนไข แล้วคำตอบหลัก"
+  },
+  {
+   "id": "fill",
+   "lane": "mock",
+   "col": 4,
+   "type": "backend",
+   "icon": "edit",
+   "label": "ใส่ค่าและหน่วง",
+   "sublabel": "ค่าจากคำขอ"
+  },
+  {
+   "id": "got",
+   "lane": "app",
+   "col": 4,
+   "type": "external",
+   "icon": "success",
+   "label": "ได้คำตอบ",
+   "sublabel": "status และ body"
+  },
+  {
+   "id": "none",
+   "lane": "real",
+   "col": 1,
+   "type": "backend",
+   "icon": "decision",
+   "label": "ไม่มีเส้นทาง",
+   "sublabel": "ดูค่าที่ตั้งไว้"
+  },
+  {
+   "id": "fwd",
+   "lane": "real",
+   "col": 3,
+   "type": "external",
+   "icon": "server",
+   "label": "server จริง",
+   "sublabel": "ถ้าผู้ใช้เปิดไว้"
+  },
+  {
+   "id": "no",
+   "lane": "EX",
+   "col": 0,
+   "type": "security",
+   "icon": "stop",
+   "label": "403",
+   "sublabel": "เว็บที่ไม่อนุญาต"
+  },
+  {
+   "id": "nf",
+   "lane": "EX",
+   "col": 1,
+   "type": "security",
+   "icon": "failure",
+   "label": "404",
+   "sublabel": "บอกเส้นทางที่มี"
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": "ask",
+   "to": "guard",
+   "label": "HTTP",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e2",
+   "from": "guard",
+   "to": "path",
+   "label": "ผ่าน",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e3",
+   "from": "path",
+   "to": "pick",
+   "label": "เจอเส้นทาง",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e4",
+   "from": "pick",
+   "to": "fill",
+   "label": "ตัวแรกที่ตรง",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e5",
+   "from": "fill",
+   "to": "got",
+   "label": "ตอบ",
+   "variant": "emphasis"
+  },
+  {
+   "id": "e6",
+   "from": "path",
+   "to": "none",
+   "label": "ไม่เจอ"
+  },
+  {
+   "id": "e7",
+   "from": "none",
+   "to": "fwd",
+   "label": "ส่งต่อ"
+  },
+  {
+   "id": "e8",
+   "from": "none",
+   "to": "nf",
+   "label": "ค่าเริ่มต้น",
+   "role": "error",
+   "variant": "security"
+  },
+  {
+   "id": "e9",
+   "from": "guard",
+   "to": "no",
+   "label": "ไม่ผ่าน",
+   "role": "error",
+   "variant": "security"
+  },
+  {
+   "id": "e10",
+   "from": "fwd",
+   "to": "got",
+   "label": "คำตอบจริง"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "ทุกคำขอถูกจดไว้",
+   "items": [
+    "จดผลและเหตุผลของทุกคำขอในหน่วยความจำ 500 รายการล่าสุด",
+    "คำตอบจาก server จริงกลับไปที่แอปเหมือนเดิม และกดเก็บเป็นคำตอบจำลองได้"
+   ]
+  }
+ ]
+}

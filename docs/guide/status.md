@@ -22,11 +22,13 @@ Pirap `0.2.0` sends HTTP and GraphQL requests and runs `pm` scripts. It opens a 
 | 1 | [Workspace files](./workspace), [git branches and drafts](./git), [commits](./commit), [environments](./environments), [secrets](./secrets), [settings](./settings) and the core of [History](./history) | `0.1.0` | Released |
 | 2 | [Requests](./requests) over HTTP and GraphQL, and [`pm` scripts](./scripts) with the vault, packages and the visualizer | `0.2.0` | Released |
 | 3 | [Import and export](./import-export), and [SSE, WebSocket and webhooks](./realtime) | `0.3.0` | Next |
-| 4 | [Flows](./flows), with steps in parallel, and [NFTs](./nfts) | `0.4.0` | Planned |
-| 5 | [Load tests](./load-tests) and k6 script import | `0.5.0` | Planned |
-| 6 | [MCP](./mcp) | `0.6.0` | Planned |
+| 7 | A mock server that answers in place of a real API | `0.4.0` | Planned |
+| 4 | [Flows](./flows), with steps in parallel, and [NFTs](./nfts) | `0.5.0` | Planned |
+| 5 | [Load tests](./load-tests) and k6 script import | `0.6.0` | Planned |
+| 6 | [MCP](./mcp) | `0.7.0` | Planned |
+| 8 | An AI panel in the app, which works with an AI program you already have | `0.8.0` | Planned |
 
-A phase starts only when every test of the phase before it passes. Each version is a [DMG to download](./install). [Versions](./versions) explains the numbers.
+Phases are built in the order of this table, so phase 7 comes before phase 4. A phase starts only when every test of the phase before it passes. Each version is a [DMG to download](./install). [Versions](./versions) explains the numbers.
 
 ## How to read these docs
 

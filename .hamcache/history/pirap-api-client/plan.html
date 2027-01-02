@@ -368,14 +368,16 @@ document.addEventListener('DOMContentLoaded', () => {
     <a href="#tests">การทดสอบ</a>
     </details>
     </div>
-    <p>แบ่งเป็น 7 phase</p>
+    <p>แบ่งเป็น 9 phase</p>
     <a class="doc" href="phases/00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="phases/01-workspace.html"><span class="no done">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="phases/02-request.html"><span class="no done">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · เสร็จ</span></span></a>
     <a class="doc" href="phases/03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
     <a class="doc" href="phases/05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
-    <a class="doc" href="phases/06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP และเก็บงาน<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/07-mock-server.html"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="phases/08-ai.html"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
   </nav>
 </header>
 <main>
@@ -385,7 +387,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <p class="lead">เปิดโฟลเดอร์งานหนึ่งโฟลเดอร์ แล้วเรียก API ต่อเป็น Flow ยิง load test และดูประวัติย้อนหลังได้ในแอปเดียว โดยทุกอย่างเก็บเป็นไฟล์ในโฟลเดอร์นั้น</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
   <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/plan.html ให้จบก่อน แล้วอ่าน handoff .hamcache/history/pirap-api-client/handoffs/2027-01-01-1321-phase-2-six-builders.md งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
-  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 7 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no done">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">เสร็จ</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no done">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">เสร็จ</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/17</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และสร้าง Request ได้ 7 ประเภท: HTTP, gRPC, cURL, GraphQL, WebSocket, SSE และ Kafka พร้อม webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/15</span><span class="says">ต่อ request หลายประเภทเป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP และเก็บงาน</b><span class="tally">วางแผน · การทดสอบ 0/11</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li></ol></div>
+  <div class="phases" data-phases><h3>งานนี้แบ่งเป็น 9 phase</h3><ol><li><a href="phases/00-glass-lab.html"><span class="no done">0</span><b>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด</b><span class="tally">เสร็จ</span><span class="says">เห็นหน้าต่างจริงที่มีกระจก ไล่สี และช่องเขียน script พร้อม autocomplete ก่อนลงแรงสร้างทั้งแอป</span></a></li><li><a href="phases/01-workspace.html"><span class="no done">1</span><b>ช่วง 1: Workspace, git และ Environment</b><span class="tally">เสร็จ</span><span class="says">เปิดโฟลเดอร์งาน จัดการ Environment และสลับ git branch แล้วหน้าจอเปลี่ยนตามเอง</span></a></li><li><a href="phases/02-request.html"><span class="no done">2</span><b>ช่วง 2: Request และ pm script</b><span class="tally">เสร็จ</span><span class="says">ส่ง HTTP และ GraphQL เปิดหลาย tab เก็บร่าง และเขียน pm script พร้อม autocomplete กับ snippet</span></a></li><li><a href="phases/03-import-export.html"><span class="no plan">3</span><b>ช่วง 3: Import, export และ realtime</b><span class="tally">วางแผน · การทดสอบ 0/17</span><span class="says">ย้ายงานจาก OpenAPI, Postman, Insomnia และ Bruno เข้าออกได้ และสร้าง Request ได้ 7 ประเภท: HTTP, gRPC, cURL, GraphQL, WebSocket, SSE และ Kafka พร้อม webhook จาก axum-autodoc</span></a></li><li><a href="phases/04-flows-nfts.html"><span class="no plan">4</span><b>ช่วง 4: Flows และ NFTs</b><span class="tally">วางแผน · การทดสอบ 0/15</span><span class="says">ต่อ request หลายประเภทเป็น Flow ที่ตั้งค่าแยกจากต้นฉบับ แล้วเลือก Flow มาตรวจด้วย NFT</span></a></li><li><a href="phases/05-load-test.html"><span class="no plan">5</span><b>ช่วง 5: Load test</b><span class="tally">วางแผน · การทดสอบ 0/9</span><span class="says">เลือก request แล้วยิงด้วยแผนแบบ k6 เห็นกราฟสด และ export เป็น script ของ k6 ได้</span></a></li><li><a href="phases/06-mcp.html"><span class="no plan">6</span><b>ช่วง 6: MCP</b><span class="tally">วางแผน · การทดสอบ 0/14</span><span class="says">ให้โปรแกรม AI ใช้ workspace ที่อนุญาตได้แม้ปิดแอป โดยคุมสิทธิ์และไม่เห็นค่า secret</span></a></li><li><a href="phases/07-mock-server.html"><span class="no plan">7</span><b>ช่วง 7: Mock server (ทำต่อจากช่วง 3)</b><span class="tally">วางแผน · การทดสอบ 0/12</span><span class="says">เปิด server จำลองในเครื่องที่ตอบแทน API จริงได้ สร้างจาก OpenAPI, Bruno, Postman, HAR หรือคำตอบที่เพิ่งได้ แล้วเห็นทุกคำขอที่เข้ามาพร้อมเหตุผลว่าทำไมได้คำตอบนั้น รวมถึงนำเข้าตัวอย่างคำตอบ, Mock และ package ของทีมจาก Postman ได้</span></a></li><li><a href="phases/08-ai.html"><span class="no plan">8</span><b>ช่วง 8: AI ในแอป</b><span class="tally">วางแผน · การทดสอบ 0/13</span><span class="says">เลือก AI ที่มีอยู่ในเครื่องแล้วคุยกับมันในพิราบได้เลย AI สั่งพิราบได้ทุกอย่างที่คุณอนุญาตผ่าน MCP คุณเห็นทุกขั้นและหยุดได้ตลอด</span></a></li></ol></div>
   <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/11</b></p>
   <div class="frame">
     <div><b>Goal</b><span>ได้แผนที่ตกลงร่วมกันสำหรับพิราบ แอป desktop สาย Postman ที่เขียนด้วย Rust แบบ Hexagonal และเก็บทุกอย่างใน folder workspace</span></div>
@@ -676,7 +678,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q33</b> · History แบ่ง tab อย่างไรเมื่อเมนูแยกกันแล้ว</p>
       <p class="answer"><b>เลือก</b> 5 tab ตามเมนู: Request, Flows, NFTs, Load test และ Workspace ส่วนอื่นเหมือนเดิม: เก็บคำขอและคำตอบเต็มสูงสุด 1 MB ต่อรายการ นาน 90 วันหรือ 500 MB ปรับได้ แก้ย้อนหลังในแอปไม่ได้ และการลบถูกบันทึกด้วย <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
       <p class="replaces"><b>แทนข้อ</b> <a href="#q19">Q19</a></p>
-      <p class="replaced">ส่วนที่ให้เก็บคำตอบเต็ม สำหรับ request ที่เป็น stream ถูกแทนด้วย <a href="phases/03-import-export.html#q180">Q180</a></p>
+      <p class="replaced">ส่วนที่ให้เก็บคำตอบเต็ม สำหรับ request ที่เป็น stream ถูกแทนด้วย <a href="phases/03-import-export.html#q180">Q180</a> · จำนวน tab เพิ่มเป็น 6 เพราะมี Mock ตาม <a href="phases/07-mock-server.html#q335">Q335</a></p>
     </div>
     <div class="q" id="q34">
       <p><b>Q34</b> · NFT ใช้ Flow ตัวจริงหรือคัดลอกมา</p>
@@ -767,11 +769,13 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q49</b> · ตัวเปลี่ยนภาษาเป็นแบบไหน</p>
       <p class="answer"><b>เลือก</b> เป็น dropdown เพื่อเพิ่มภาษาอื่นได้ทีหลัง ยังอยู่ข้างปุ่มธีมและเริ่มเป็นอังกฤษตาม Q36 <span class="who">ผู้ใช้</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
+      <p class="replaced">ตำแหน่งข้างปุ่มธีมถูกแทนด้วย <a href="phases/07-mock-server.html#q337">Q337</a></p>
     </div>
     <div class="q" id="q50">
       <p><b>Q50</b> · จัดการเลขรุ่นอย่างไร</p>
       <p class="answer"><b>เลือก</b> ใช้ Semantic Versioning จบช่วง 1 ถึง 6 ได้รุ่น 0.1.0 ถึง 0.6.0 แล้วเป็น 1.0.0 เมื่อรูปแบบไฟล์นิ่งและผ่านทุกด่าน เลขอยู่ที่ <code>[workspace.package]</code> ใน <code>Cargo.toml</code> ที่เดียว และ <code>tasks/release-check.sh</code> ไม่ให้ออกรุ่นถ้าไม่ตรงกับ <code>CHANGELOG.md</code> ไฟล์ใน workspace มีเลขรูปแบบของตัวเอง แอปรุ่นใหม่อ่านรูปแบบเก่าได้ แอปรุ่นเก่าเจอรูปแบบใหม่กว่าต้องไม่เปิดและไม่เขียนทับ <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>CHANGELOG.md</code> <code>tasks/release-check.sh</code> <code>.github/workflows/release.yml</code> <code>packages/store</code></p>
+      <p class="replaced">การจับคู่ช่วงกับเลขรุ่นถูกแทนด้วย <a href="phases/07-mock-server.html#q305">Q305</a> และ <a href="phases/08-ai.html#q416">Q416</a>: 1.0.0 มาหลังช่วง 8</p>
     </div>
     <div class="q" id="q56">
       <p><b>Q56</b> · รูปหน้าจอในเว็บ docs และ README ใช้รูปไหน</p>
@@ -800,6 +804,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q52</b> · คำสั่ง pirap mcp กับบริการเบื้องหลังต่างกันอย่างไร</p>
       <p class="answer"><b>เลือก</b> <code>pirap mcp</code> คุยกับโปรแกรม AI ทาง stdio แล้วส่งต่อไปที่บริการบน port 7472 ส่วน <code>pirap mcp --serve</code> คือบริการที่ macOS เปิดให้ ถ้าสวิตช์ปิดอยู่ <code>pirap mcp</code> ตอบทุกคำสั่งว่าให้เปิดในแอปก่อน และไม่เปิด port เอง <code>list_workspaces</code> บอกชื่อ Environment, Flow, NFT และ load test ของแต่ละ workspace ด้วย AI จึงรู้ชื่อที่ใช้กับ <code>run_flow</code> และ <code>run_nft</code> <span class="who">Claude</span> <span class="badge">ผู้ใช้ยืนยันแล้ว</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application</code></p>
+      <p class="replaced">list_workspaces บอกเฉพาะชื่อ Environment ชื่อของชนิดอื่นมาจาก list_items ตาม <a href="phases/06-mcp.html#q452">Q452</a></p>
     </div>
     <div class="q" id="q53">
       <p><b>Q53</b> · ไฟล์ชั่วคราว ตัวล็อก และรายการ tab เก็บที่ไหน</p>
@@ -887,6 +892,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p><b>Q71</b> · ปุ่มภาษากับปุ่มธีมบนแถบบนเรียงอย่างไร</p>
       <p class="answer"><b>เลือก</b> ปุ่มภาษาอยู่ก่อน แล้วตามด้วยปุ่มธีมที่มุมขวาสุด <span class="who">ผู้ใช้</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code></p>
+      <p class="replaced">ตำแหน่งของปุ่มภาษาถูกแทนด้วย <a href="phases/07-mock-server.html#q337">Q337</a></p>
     </div>
     <div class="q" id="q72">
       <p><b>Q72</b> · ช่องค้นหาบนแถบบนกว้างเท่าไร</p>
@@ -1263,6 +1269,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> ⌘1 ถึง ⌘8 ตามลำดับที่เห็นบนจอ</p>
       <p class="answer"><b>เลือก</b> เรียงได้ 8 เมนู ปุ่มตั้งค่าอยู่ท้ายเสมอ · ลากแล้วมีเส้นบอกจุดวาง Esc ยกเลิก ขยับไม่ถึง 5 px นับเป็นการกด · ไม่ลากก็ได้ ใช้ ⌥↑ กับ ⌥↓ หรือเมนูคลิกขวา ซึ่งมีกลับเป็นลำดับเดิมด้วย · ลำดับอยู่ในค่าของแอปในเครื่อง ใช้กับทุก workspace ไม่เข้า git · ⌘1 ถึง ⌘8 และรายการใน View ของแถบเมนู macOS เปลี่ยนตามลำดับที่เห็น · รุ่นใหม่ที่เพิ่มเมนูวางเมนูนั้นที่ตำแหน่งเดิมของมัน ส่วนชื่อที่ไม่รู้จักหรือซ้ำในไฟล์ถูกข้าม <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail.rs</code> <code>packages/ui/src/actions.rs</code> <code>packages/domain/src/settings.rs</code></p>
+      <p class="replaced">จำนวนเมนูที่เรียงได้ถูกแทนด้วย <a href="phases/07-mock-server.html#q344">Q344</a></p>
     </div>
   </div>
   <div class="round">
@@ -1368,6 +1375,33 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="replaces"><b>แทนข้อ</b> <a href="#q124">Q124</a></p>
     </div>
   </div>
+  <div class="round">
+    <h3>รอบ 75 · ปุ่มทิ้งการแก้ในหน้า Git และไอคอนตั้งค่า</h3>
+    <div class="q" id="q471">
+      <p><b>Q471</b> · เพิ่มปุ่มทิ้งการแก้ข้างปุ่ม + ไหม</p>
+      <p class="advice"><b>แนะนำ</b> เพิ่ม</p>
+      <p class="answer"><b>เลือก</b> เพิ่ม · แทนคำว่า ไม่ทิ้งไฟล์ ใน Q94 เฉพาะตอนผู้ใช้กดปุ่มนี้และยืนยัน ส่วนอื่นของ Q94 ยังใช้ · ตอนนี้เป็นแบบเท่านั้น ยังไม่มีในแอป สร้างเมื่อเจ้าของสั่ง และตอนนั้นต้องแก้กฎเรื่อง git ใน CLAUDE.md ด้วย <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/git.html</code></p>
+    </div>
+    <div class="q" id="q472">
+      <p><b>Q472</b> · ปุ่มอยู่แถวไหน และกดแล้วเกิดอะไร</p>
+      <p class="advice"><b>แนะนำ</b> เฉพาะแถวไฟล์ใน Changes และถามก่อนทุกครั้ง</p>
+      <p class="answer"><b>เลือก</b> อยู่ซ้ายของ + เฉพาะแถวไฟล์ใน Changes คีย์ลัด ⌘⌫ · ไม่มีที่โฟลเดอร์ หัวข้อ ไฟล์ที่ stage แล้ว ไฟล์ที่มี conflict และไฟล์ค่าลับ · ถามทุกครั้งพร้อมโฟลเดอร์และชื่อไฟล์ โฟกัสเริ่มที่ปุ่มเก็บไว้ · MCP สั่งทิ้งไม่ได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/git.html</code></p>
+    </div>
+    <div class="q" id="q473">
+      <p><b>Q473</b> · ของที่ทิ้งไปอยู่ที่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> ถังขยะของ macOS</p>
+      <p class="answer"><b>เลือก</b> ไฟล์ที่แก้: เตรียมฉบับที่ stage ไว้ก่อน ย้ายฉบับที่แก้ไปถังขยะ แล้ววางฉบับเดิม ถ้าวางไม่ได้ให้ย้ายฉบับที่แก้กลับ · ไฟล์ใหม่: ทั้งไฟล์ไปถังขยะ · ไฟล์ที่ลบ: กลับมา · ย้ายไปถังขยะไม่ได้ก็ไม่ทำอะไรเลย · ตรวจซ้ำก่อนย้ายว่ายังเป็นไฟล์ในโฟลเดอร์จริง ไม่ใช่ใต้ link · ร่างที่ยังไม่บันทึกของไฟล์นั้นยังอยู่ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/git.html</code></p>
+    </div>
+    <div class="q" id="q474">
+      <p><b>Q474</b> · ไอคอนตั้งค่าที่ดูเหมือนพระอาทิตย์เปลี่ยนเป็นอะไร</p>
+      <p class="advice"><b>แนะนำ</b> เฟืองหกซี่</p>
+      <p class="answer"><b>เลือก</b> เปลี่ยนเป็นเฟืองหกซี่ ใช้ในร่างตั้งค่า, Git และร่างของช่วง 4 ถึง 8 · ร่างของช่วง 1 ถึง 3 กับในแอปยังเป็นรูปเดิม เปลี่ยนเมื่อเจ้าของสั่ง <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>drafts/settings.html</code> <code>packages/icons</code></p>
+    </div>
+  </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
   <ul>
     <li>axum-autodoc 0.4 สร้างเอกสาร OpenAPI 3.2.0 เป็นค่าเริ่มต้น และเลือกออก 3.1.0 หรือ 3.0.3 ได้ พิราบจึงต้องอ่านทั้งสามรุ่น (ที่มา: <code>axum-autodoc/src/domain/primitives.rs</code>, <code>README.md</code>)</li>
@@ -1431,7 +1465,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <p><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0i4Lie4Li04Lij4Liy4LiaIj4KPGRlZnM+CjxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9Ii40IiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNjNjNmZmIi8+PHN0b3Agb2Zmc2V0PSIuNDgiIHN0b3AtY29sb3I9IiMyMTgwZjIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYTNhYTgiLz48L2xpbmVhckdyYWRpZW50Pgo8cmFkaWFsR3JhZGllbnQgaWQ9Imdsb3ciIGN4PSIuMTYiIGN5PSIuMDgiIHI9Ii43NSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZTJmNmZmIiBzdG9wLW9wYWNpdHk9Ii43Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZTJmNmZmIiBzdG9wLW9wYWNpdHk9IjAiLz48L3JhZGlhbEdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9InJpbSIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIuNzUiLz48c3RvcCBvZmZzZXQ9Ii4zNSIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIuMSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2ZmZiIgc3RvcC1vcGFjaXR5PSIuMjUiLz48L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9ImxpZ2h0IiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZmIiBzdG9wLW9wYWNpdHk9Ii4yOCIvPjxzdG9wIG9mZnNldD0iLjQ1IiBzdG9wLWNvbG9yPSIjZmZmIiBzdG9wLW9wYWNpdHk9IjAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwYTNhYTgiIHN0b3Atb3BhY2l0eT0iLjIiLz48L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9ImJlYWsiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxYTRmYzAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwNzJhODAiLz48L2xpbmVhckdyYWRpZW50Pgo8Y2xpcFBhdGggaWQ9InNxIj48cmVjdCB4PSIxMDAiIHk9IjEwMCIgd2lkdGg9IjgyNCIgaGVpZ2h0PSI4MjQiIHJ4PSIxODYiLz48L2NsaXBQYXRoPgo8Y2xpcFBhdGggaWQ9ImJvZHkiPjxwYXRoIGQ9Ik0zOTggMzk4QzM5OCAzMDQgNDY2IDIzNiA1NTIgMjM2QzYzNCAyMzYgNjk0IDI5MiA3MDIgMzcyQzcxMCA0NzggNzUyIDU1NiA3OTYgNjQ4QzgzOCA3MzggODU0IDgzNiA4NTYgOTUwSDE2OEMxNzIgODIwIDIxNCA3MzAgMjg4IDY0MEMzNTQgNTYwIDM5OCA1MDAgMzk4IDM5OFoiLz48L2NsaXBQYXRoPgo8ZmlsdGVyIGlkPSJzaCIgeD0iLTIwJSIgeT0iLTIwJSIgd2lkdGg9IjE0MCUiIGhlaWdodD0iMTUwJSI+PGZlRHJvcFNoYWRvdyBkeD0iMCIgZHk9IjE0IiBzdGREZXZpYXRpb249IjIyIiBmbG9vZC1jb2xvcj0iIzA0MjQ2ZSIgZmxvb2Qtb3BhY2l0eT0iLjQiLz48L2ZpbHRlcj4KPC9kZWZzPgo8ZyBjbGlwLXBhdGg9InVybCgjc3EpIj4KPHJlY3QgeD0iMTAwIiB5PSIxMDAiIHdpZHRoPSI4MjQiIGhlaWdodD0iODI0IiBmaWxsPSJ1cmwoI2JnKSIvPjxyZWN0IHg9IjEwMCIgeT0iMTAwIiB3aWR0aD0iODI0IiBoZWlnaHQ9IjgyNCIgZmlsbD0idXJsKCNnbG93KSIvPgo8ZyBmaWx0ZXI9InVybCgjc2gpIj4KPHBhdGggZD0iTTY4MCAzNDZDNzM2IDM0NiA3ODAgMzcwIDc5OCA0MDRDODA0IDQxNyA3OTYgNDI2IDc4MiA0MjZDNzQ4IDQyNyA3MTggNDM0IDY5MiA0NDZaIiBmaWxsPSJ1cmwoI2JlYWspIi8+CjxnIGNsaXAtcGF0aD0idXJsKCNib2R5KSI+CjxyZWN0IHg9IjEwMCIgeT0iMjAwIiB3aWR0aD0iODI0IiBoZWlnaHQ9Ijc2MCIgZmlsbD0iIzNhOTBmNiIvPgo8Y2lyY2xlIGN4PSI1NTQiIGN5PSIzNzgiIHI9IjQ5OCIgZmlsbD0iIzVmYWJmYyIvPjxjaXJjbGUgY3g9IjU1NCIgY3k9IjM3OCIgcj0iNDA0IiBmaWxsPSIjOGNjN2ZmIi8+PGNpcmNsZSBjeD0iNTU0IiBjeT0iMzc4IiByPSIzMTQiIGZpbGw9IiNiOWRmZmYiLz48Y2lyY2xlIGN4PSI1NTQiIGN5PSIzNzgiIHI9IjIzMCIgZmlsbD0iI2RlZjFmZiIvPgo8cmVjdCB4PSIxMDAiIHk9IjIwMCIgd2lkdGg9IjgyNCIgaGVpZ2h0PSI3NjAiIGZpbGw9InVybCgjbGlnaHQpIi8+PGNpcmNsZSBjeD0iNTU0IiBjeT0iMzc4IiByPSIxNTYiIGZpbGw9IiNmZmYiLz4KPC9nPgo8ZWxsaXBzZSBjeD0iNzAyIiBjeT0iMzUwIiByeD0iMzEiIHJ5PSIxOCIgdHJhbnNmb3JtPSJyb3RhdGUoMTQgNzAyIDM1MCkiIGZpbGw9IiNmZmYiLz4KPC9nPgo8Y2lyY2xlIGN4PSI2MDYiIGN5PSIzNTYiIHI9IjI5IiBmaWxsPSIjMGEyYzgwIi8+PGNpcmNsZSBjeD0iNjE2IiBjeT0iMzQ2IiByPSI5IiBmaWxsPSIjZmZmIi8+CjwvZz4KPHJlY3QgeD0iMTAzIiB5PSIxMDMiIHdpZHRoPSI4MTgiIGhlaWdodD0iODE4IiByeD0iMTgzIiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjcmltKSIgc3Ryb2tlLXdpZHRoPSI2Ii8+Cjwvc3ZnPgo=" width="180" height="180" alt="ไอคอนแอปพิราบ: หัวนกพิราบสีขาวบนพื้นสีฟ้า แถบที่คอเป็นคลื่นสัญญาณ"></p>
   <p>แถบที่คอคือคลื่นสัญญาณที่แผ่ออกจากหัว ไฟล์ต้นฉบับอยู่ที่ <code>.hamcache/design/assets/app-icon/</code></p>
   <h3>แบบร่างหน้าจอ</h3>
-  <p>แถบด้านบนของแต่ละแบบร่างใช้สลับสถานะและธีม มุมขวาบนของหน้าต่างแอปมีปุ่มภาษา แล้วตามด้วยปุ่มธีม</p>
+  <p>แถบด้านบนของแต่ละแบบร่างใช้สลับสถานะและธีม ร่างของช่วง 4 ถึง 8, Git และตั้งค่ามีปุ่มภาษาในแถบล่างติดกับเลขรุ่นตาม Q337 ส่วนร่างที่เหลือยังมีปุ่มภาษาข้างปุ่มธีมมุมขวาบน ตามแอปตอนนี้</p>
   <figure class="draft">
     <figcaption><a href="drafts/request.html">หน้า Request</a> <span class="badge">ผู้ใช้อนุมัติแล้ว · สถานะใหม่รอคุณดู</span></figcaption>
     <div class="screen"><iframe src="drafts/request.html" title="หน้า Request" loading="lazy" sandbox="allow-scripts"></iframe></div>
@@ -1551,9 +1585,11 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr><td>1</td><td><a href="phases/01-workspace.html">ช่วง 1: Workspace, git และ Environment</a></td><td>ช่วง 0</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/codec</code>, <code>packages/ui</code>, <code>e2e</code></td><td>สลับ branch แล้วตามใน 1 วินาที ร่างไม่หาย</td><td><span class="badge done">done</span></td></tr>
       <tr><td>2</td><td><a href="phases/02-request.html">ช่วง 2: Request และ pm script</a></td><td>ช่วง 1</td><td><code>packages/domain, packages/net, packages/script, packages/application, packages/store, packages/ui</code></td><td>pm script กับ server ตัวอย่างถูกทุกข้อ</td><td><span class="badge done">done</span></td></tr>
       <tr><td>3</td><td><a href="phases/03-import-export.html">ช่วง 3: Import, export และ realtime</a></td><td>ช่วง 2</td><td><code>packages/domain</code>, <code>packages/script</code>, <code>packages/codec</code>, <code>packages/net</code>, <code>packages/terminal</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/ui</code></td><td>เอกสาร axum-autodoc สามรุ่นยิงได้จริง</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>4</td><td><a href="phases/04-flows-nfts.html">ช่วง 4: Flows และ NFTs</a></td><td>ช่วง 3</td><td><code>packages/domain</code>, <code>packages/script</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/codec</code>, <code>packages/ui</code></td><td>Flow ตัวอย่างรันถูกลำดับ NFT ตัดสินถูก</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td><a href="phases/04-flows-nfts.html">ช่วง 4: Flows และ NFTs</a></td><td>ช่วง 7</td><td><code>packages/domain</code>, <code>packages/script</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/codec</code>, <code>packages/ui</code></td><td>Flow ตัวอย่างรันถูกลำดับ NFT ตัดสินถูก</td><td><span class="badge">todo</span></td></tr>
       <tr><td>5</td><td><a href="phases/05-load-test.html">ช่วง 5: Load test</a></td><td>ช่วง 4</td><td><code>packages/domain</code>, <code>packages/application</code>, <code>packages/store</code>, <code>packages/loadgen</code>, <code>packages/codec</code>, <code>packages/ui</code></td><td>ต่างจาก k6 ไม่เกิน 10%</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>6</td><td><a href="phases/06-mcp.html">ช่วง 6: MCP และเก็บงาน</a></td><td>ช่วง 5</td><td><code>packages/application, packages/store, packages/mcp, packages/ui, packaging/</code></td><td>MCP ใช้ได้ตอนแอปปิด และปฏิเสธคำขอที่ไม่มี token</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td><a href="phases/06-mcp.html">ช่วง 6: MCP</a></td><td>ช่วง 5</td><td><code>packages/application, packages/store, packages/mcp, packages/ui, packaging/</code></td><td>MCP ใช้ได้ตอนแอปปิด และปฏิเสธคำขอที่ไม่มี token</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td><a href="phases/07-mock-server.html">ช่วง 7: Mock server (ทำต่อจากช่วง 3)</a></td><td>ช่วง 3</td><td><code>packages/domain, packages/application, packages/store, packages/mock, packages/net, packages/codec, packages/script, packages/ui, docs/</code></td><td>Mock จากเอกสาร axum-autodoc และจากไฟล์ของ Bruno ตอบ client จริงถูกทุกเส้นทาง และเว็บอื่นเรียกไม่ได้</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>8</td><td><a href="phases/08-ai.html">ช่วง 8: AI ในแอป</a></td><td>ช่วง 6</td><td><code>packages/application, packages/agent, packages/mcp, packages/ui, packages/domain, docs/</code></td><td>Claude Code ที่ผู้ใช้ Login เองทำงานจนเสร็จจากแผงในพิราบ และไม่มีค่าลับไปถึง AI</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
   </div>

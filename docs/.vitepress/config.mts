@@ -264,7 +264,7 @@ export default defineConfig({
     ["meta", { property: "og:image", content: shareImage }],
     ["meta", { property: "og:image:width", content: "1280" }],
     ["meta", { property: "og:image:height", content: "640" }],
-    ["meta", { property: "og:image:alt", content: "Pirap, an API client for macOS that keeps everything in one folder" }],
+    ["meta", { property: "og:image:alt", content: "Pirap, an API client for macOS. No account. No cloud. No tracking." }],
     ["meta", { name: "twitter:card", content: "summary_large_image" }],
     ["meta", { name: "twitter:image", content: shareImage }],
   ],

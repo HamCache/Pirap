@@ -90,7 +90,7 @@ When a script sets a variable whose name or value looks like a credential, Pirap
 
 The first time a secret goes to a host, Pirap [asks before it sends the request](./requests#the-question-before-a-secret-goes-to-a-new-host).
 
-Credentials found during an [import](./import-export) move the same way from version `0.3.0`, and those in a [flow](./flows) go to its `flow.secret` from version `0.4.0`. [MCP](./mcp#when-an-ai-edits-a-request) adds checks for edits by AI programs in version `0.6.0`.
+Credentials found during an [import](./import-export) move the same way from version `0.3.0`, and those in a [flow](./flows) go to its `flow.secret` from version `0.5.0`. [MCP](./mcp#when-an-ai-edits-a-request) adds checks for edits by AI programs in version `0.7.0`.
 
 ## Common questions
 
