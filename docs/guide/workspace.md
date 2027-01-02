@@ -21,6 +21,8 @@ Choose a folder in the first window, drop one on it, or press <kbd>⌘</kbd><kbd
 
 Pirap starts with this list, not with the last workspace, and the list keeps 20 folders. The app has one window, so another folder takes the place of the one that is open.
 
+To take a folder off the list, press the × on its row, or press **Select several** to tick more than one and remove them together. **Undo** brings them back until you open a workspace, remove another one or quit. Pirap only forgets the entry. The folder and its files stay on your computer.
+
 The workspace name at the top left switches to another folder.
 
 ### Open from a terminal
