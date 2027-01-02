@@ -1,6 +1,6 @@
 # AI SDK in the window, key in Go
 
-It works on macOS. Measured on 2027-01-02 on macOS 27.3.1 (arm64), Wails 3.2.0, `ai` 7.1.23 and `@ai-sdk/anthropic` 4.0.129, in a real window against a mock server on the same computer. Run `./stream.sh`. Windows and Linux were not run.
+It works on macOS. Measured on 2027-01-02 on macOS 27.3.1 (arm64), Wails 3.2.0, `ai` 7.1.23 and `@ai-sdk/anthropic` 4.0.129, in a real window against a mock server on the same computer. Run `./probe.sh stream`. Windows and Linux were not run.
 
 | Check | Result |
 |---|---|
@@ -29,7 +29,7 @@ The SDK adds 152.8 KB gzip in three lazy chunks: 64.9 core, 43.6 Anthropic, 44.3
 
 ## Risk left
 
-- Windows and Linux: speed of events in WebView2 and WebKitGTK, and streams on both. CI has to run `stream.sh` there.
+- Windows and Linux: speed of events in WebView2 and WebKitGTK, and streams on both. CI has to run `probe.sh stream` there.
 - Real providers: TLS, proxies, slow networks and error bodies were not tested. A provider that quotes the key in an error would pass it to the window.
 - The SDK calls the Vercel gateway from the window when a model is given as a plain string. Always pass a model object, and block outside addresses with a CSP.
 
@@ -38,4 +38,4 @@ The SDK adds 152.8 KB gzip in three lazy chunks: 64.9 core, 43.6 Anthropic, 44.3
 - The same `fetch` over `stream.go`, with generated bindings in place of method names as text.
 - Keys from the credential store, and saved addresses and key headers for each provider.
 - Removal of the key from answers and errors before they reach the window, and a time limit for a silent server.
-- Real tools, with the user's approval where they change something. The lab's own `main.go` does not register the service, so Send works only in `stream.sh`.
+- Real tools, with the user's approval where they change something. The lab's own `main.go` does not register the service, so Send works only in `probe.sh stream`.

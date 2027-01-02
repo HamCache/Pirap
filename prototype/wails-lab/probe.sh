@@ -8,8 +8,13 @@ isolation)
 	go build -o bin/visualizer-probe ./visualizer/cmd/probe
 	exec bin/visualizer-probe
 	;;
+stream)
+	bun run build
+	go build -o bin/stream ./agent/cmd/stream
+	exec bin/stream
+	;;
 *)
-	echo "usage: ./probe.sh isolation" >&2
+	echo "usage: ./probe.sh isolation|stream" >&2
 	exit 2
 	;;
 esac
