@@ -103,18 +103,25 @@ func TestSendEmitsTheAnswerWithoutTheKey(t *testing.T) {
 }
 
 func TestSendRemovesAKeyThatTheProviderSendsBack(t *testing.T) {
-	pieces := map[string][]string{
-		"in one piece":         {"bad key " + key + "!"},
-		"across two pieces":    {"bad key " + key[:5], key[5:] + "!"},
-		"one letter at a time": strings.Split("bad key "+key+"!", ""),
-		"twice":                {key + key[:3], key[3:]},
-		"only its start":       {"bad key " + key[:7]},
+	const removed = "[key removed]"
+	tests := []struct {
+		name   string
+		pieces []string
+		want   string
+	}{
+		{"in one piece", []string{"bad key " + key + "!"}, "bad key " + removed + "!"},
+		{"across two pieces", []string{"bad key " + key[:5], key[5:] + "!"}, "bad key " + removed + "!"},
+		{"one letter at a time", strings.Split("bad key "+key+"!", ""), "bad key " + removed + "!"},
+		{"twice", []string{key + key[:3], key[3:]}, removed + removed},
+		{"cut after its public start", []string{"bad key " + key[:8]}, "bad key " + key[:8]},
+		{"cut after more than that", []string{"bad key " + key[:9]}, "bad key " + removed},
+		{"cut before its last letter", []string{"bad key " + key[:len(key)-1]}, "bad key " + removed},
 	}
-	for name, sent := range pieces {
-		t.Run(name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Request-Id", "for-"+key)
-				for _, piece := range sent {
+				for _, piece := range test.pieces {
 					_, _ = io.WriteString(w, piece)
 					_ = http.NewResponseController(w).Flush()
 				}
@@ -135,9 +142,8 @@ func TestSendRemovesAKeyThatTheProviderSendsBack(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := strings.ReplaceAll(strings.Join(sent, ""), key, "[key removed]")
-			if body.String() != want {
-				t.Errorf("body = %q, want %q", body.String(), want)
+			if body.String() != test.want {
+				t.Errorf("body = %q, want %q", body.String(), test.want)
 			}
 			if id := head.Headers["Request-Id"]; id != "for-[key removed]" {
 				t.Errorf("Request-Id = %q, want it without the key", id)

@@ -5,7 +5,10 @@ import (
 	"strings"
 )
 
-const removedKey = "[key removed]"
+const (
+	removedKey  = "[key removed]"
+	publicStart = 8
+)
 
 // redactor removes a key from a stream, also when two pieces share it. It holds
 // back only bytes that may be the start of the key, so other text is not delayed.
@@ -24,9 +27,13 @@ func (r *redactor) clean(piece []byte) []byte {
 	return text[:end]
 }
 
+// rest returns what clean still holds. More than the public start of a key, such as "sk-ant-", is removed too.
 func (r *redactor) rest() []byte {
 	rest := r.held
 	r.held = nil
+	if len(rest) > publicStart {
+		return []byte(removedKey)
+	}
 	return rest
 }
 
