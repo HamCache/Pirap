@@ -12,5 +12,5 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"], viewport: { width: 1280, height: 800 } } },
     { name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
   ],
-  webServer: { command: "bunx vite preview", url: `${url}/`, reuseExistingServer: true },
+  webServer: { command: "bunx vite build && bunx vite preview", url: `${url}/`, reuseExistingServer: false },
 });

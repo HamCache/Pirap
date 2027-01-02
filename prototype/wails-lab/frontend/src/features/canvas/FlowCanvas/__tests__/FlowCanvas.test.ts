@@ -142,11 +142,15 @@ for (const theme of ["light", "dark"] as const) {
     test("keeps a box inside its loop", async ({ page }) => {
       const frame = boxOf(page, "step-5");
       const child = boxOf(page, "step-5-1");
+      const frameBefore = await rectOf(frame);
+      const childBefore = await rectOf(child);
 
       await drag(page, await centreOf(child), { x: 400, y: -200 });
 
       const outer = await rectOf(frame);
       const inner = await rectOf(child);
+      expect(outer).toEqual(frameBefore);
+      expect(inner.x - childBefore.x).toBeGreaterThan(5);
       expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1);
       expect(inner.y).toBeGreaterThanOrEqual(outer.y - 1);
       expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 1);

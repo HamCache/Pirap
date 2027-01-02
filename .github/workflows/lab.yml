@@ -4,9 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths: ["prototype/wails-lab/**", ".github/workflows/lab.yml"]
-  push:
-    branches: ["feat/phase-0-wails-lab"]
-    paths: ["prototype/wails-lab/**", ".github/workflows/lab.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read

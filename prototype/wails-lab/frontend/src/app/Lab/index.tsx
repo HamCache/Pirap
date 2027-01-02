@@ -1,6 +1,7 @@
 import { lazy, memo, Suspense } from "react";
 import type { ComponentType } from "react";
 import type { View } from "@lab/core/libs/readView";
+import { RenderedSignal } from "@lab/app/RenderedSignal";
 
 const SCREENS = {
   request: lazy(async () => ({ default: (await import("@lab/features/request/RequestScreen")).RequestScreen })),
@@ -17,6 +18,7 @@ const Lab = memo(function Lab({ view }: LabProps) {
   return (
     <Suspense fallback={null}>
       <Screen />
+      <RenderedSignal view={view} />
     </Suspense>
   );
 });

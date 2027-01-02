@@ -81,7 +81,13 @@ const openAnswer = (request: GoRequest, signal: AbortSignal): Promise<Response> 
       };
 
       const unsubscribe = Events.On(ANSWER_EVENT, ({ data }: { data: unknown }) => {
-        if (isEnvelope(data) && data.id === request.id) receive(parseAnswerEvent(data));
+        if (!isEnvelope(data) || data.id !== request.id) return;
+        try {
+          receive(parseAnswerEvent(data));
+        } catch (error) {
+          stop();
+          fail(error);
+        }
       });
       listening.signal.addEventListener("abort", unsubscribe);
       signal.addEventListener("abort", abort, { signal: listening.signal });

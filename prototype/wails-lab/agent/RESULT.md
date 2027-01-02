@@ -30,12 +30,12 @@ The SDK adds 152.8 KB gzip in three lazy chunks: 64.9 core, 43.6 Anthropic, 44.3
 ## Risk left
 
 - Windows and Linux: speed of events in WebView2 and WebKitGTK, and streams on both. CI has to run `probe.sh stream` there.
-- Real providers: TLS, proxies, slow networks and error bodies were not tested. A provider that quotes the key in an error would pass it to the window.
+- Real providers: TLS, proxies, slow networks and error bodies were not tested. Go removes the key from the body, the passed headers and the error, also when two pieces share it, and holds back only bytes that may start the key.
 - The SDK calls the Vercel gateway from the window when a model is given as a plain string. Always pass a model object, and block outside addresses with a CSP.
 
 ## Phase 8 has to build
 
 - The same `fetch` over `stream.go`, with generated bindings in place of method names as text.
 - Keys from the credential store, and saved addresses and key headers for each provider.
-- Removal of the key from answers and errors before they reach the window, and a time limit for a silent server.
+- An allow-list of API paths for each provider, a time limit for a silent server, and limits on the size of an answer and on requests at the same time.
 - Real tools, with the user's approval where they change something. The lab's own `main.go` does not register the service, so Send works only in `probe.sh stream`.

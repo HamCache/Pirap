@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "test": "bun run build && playwright test"
+    "test": "tsc --noEmit && playwright test"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.129",

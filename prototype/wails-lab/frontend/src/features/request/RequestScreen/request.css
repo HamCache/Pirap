@@ -105,7 +105,7 @@
 }
 
 .row[aria-current] {
-  background: linear-gradient(100deg, light-dark(rgb(255 255 255 / .92), rgb(74 160 255 / .36)), light-dark(rgb(255 255 255 / .92), rgb(110 90 255 / .16)));
+  background: linear-gradient(100deg, light-dark(rgb(255 255 255 / .92), rgb(74 160 255 / .31)), light-dark(rgb(255 255 255 / .92), rgb(110 90 255 / .16)));
   box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 600;
 }

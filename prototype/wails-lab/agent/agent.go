@@ -3,7 +3,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -125,24 +124,28 @@ func New(providers map[ProviderID]Provider) *Agent {
 // Send posts the request and emits the answer while it arrives. It returns when
 // the answer ends or ctx is cancelled.
 func (a *Agent) Send(ctx context.Context, request Request, emit func(Event)) error {
-	post, err := a.newPost(ctx, request)
+	provider, ok := a.providers[request.Provider]
+	if !ok {
+		return fmt.Errorf("provider %q: %w", request.Provider, ErrUnknownProvider)
+	}
+	post, err := newPost(ctx, provider, request)
 	if err != nil {
 		return err
 	}
 	response, err := a.client.Do(post)
 	if err != nil {
-		return fmt.Errorf("send to %s: %w", request.Provider, err)
+		return provider.hideKeyIn(fmt.Errorf("send to %s: %w", request.Provider, err))
 	}
 	defer response.Body.Close()
-	emit(Head{Status: response.StatusCode, Headers: pick(response.Header, passedResponseHeaders)})
-	return emitPieces(response.Body, emit)
+	headers := pick(response.Header, passedResponseHeaders)
+	for name, value := range headers {
+		headers[name] = provider.hideKey(value)
+	}
+	emit(Head{Status: response.StatusCode, Headers: headers})
+	return provider.hideKeyIn(emitPieces(response.Body, &redactor{key: []byte(provider.key)}, emit))
 }
 
-func (a *Agent) newPost(ctx context.Context, request Request) (*http.Request, error) {
-	provider, ok := a.providers[request.Provider]
-	if !ok {
-		return nil, fmt.Errorf("provider %q: %w", request.Provider, ErrUnknownProvider)
-	}
+func newPost(ctx context.Context, provider Provider, request Request) (*http.Request, error) {
 	endpoint, err := provider.endpoint(request.Path)
 	if err != nil {
 		return nil, err
@@ -170,13 +173,17 @@ func pick(header http.Header, names []string) map[string]string {
 	return picked
 }
 
-func emitPieces(body io.Reader, emit func(Event)) error {
+func emitPieces(body io.Reader, redactor *redactor, emit func(Event)) error {
+	send := func(piece []byte) {
+		if len(piece) > 0 {
+			emit(Piece(piece))
+		}
+	}
+	defer func() { send(redactor.rest()) }()
 	buffer := make([]byte, pieceBytes)
 	for {
 		n, err := body.Read(buffer)
-		if n > 0 {
-			emit(Piece(bytes.Clone(buffer[:n])))
-		}
+		send(redactor.clean(buffer[:n]))
 		if errors.Is(err, io.EOF) {
 			return nil
 		}

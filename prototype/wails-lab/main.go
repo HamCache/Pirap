@@ -27,6 +27,9 @@ func run() error {
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(frontend.Assets)},
 		Mac:    application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
+	app.Event.On("lab:rendered", func(event *application.CustomEvent) {
+		slog.Info("rendered", "page", event.Data)
+	})
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:          "Pirap Lab",
 		Width:          1280,

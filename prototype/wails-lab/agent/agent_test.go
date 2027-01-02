@@ -102,6 +102,69 @@ func TestSendEmitsTheAnswerWithoutTheKey(t *testing.T) {
 	}
 }
 
+func TestSendRemovesAKeyThatTheProviderSendsBack(t *testing.T) {
+	pieces := map[string][]string{
+		"in one piece":         {"bad key " + key + "!"},
+		"across two pieces":    {"bad key " + key[:5], key[5:] + "!"},
+		"one letter at a time": strings.Split("bad key "+key+"!", ""),
+		"twice":                {key + key[:3], key[3:]},
+		"only its start":       {"bad key " + key[:7]},
+	}
+	for name, sent := range pieces {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Request-Id", "for-"+key)
+				for _, piece := range sent {
+					_, _ = io.WriteString(w, piece)
+					_ = http.NewResponseController(w).Flush()
+				}
+			}))
+			defer server.Close()
+			var head agent.Head
+			var body strings.Builder
+
+			err := newAgent(t, server.URL).Send(t.Context(), messages(), func(event agent.Event) {
+				switch event := event.(type) {
+				case agent.Head:
+					head = event
+				case agent.Piece:
+					body.Write(event)
+				}
+			})
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := strings.ReplaceAll(strings.Join(sent, ""), key, "[key removed]")
+			if body.String() != want {
+				t.Errorf("body = %q, want %q", body.String(), want)
+			}
+			if id := head.Headers["Request-Id"]; id != "for-[key removed]" {
+				t.Errorf("Request-Id = %q, want it without the key", id)
+			}
+		})
+	}
+}
+
+func TestSendRemovesTheKeyFromAnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		connection, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, _ = io.WriteString(connection, "HTTP/1.1 "+key+" broken\r\n\r\n")
+		_ = connection.Close()
+	}))
+	defer server.Close()
+
+	err := newAgent(t, server.URL).Send(t.Context(), messages(), func(agent.Event) {})
+
+	if err == nil || strings.Contains(err.Error(), key) || !strings.Contains(err.Error(), "[key removed]") {
+		t.Errorf("error = %v, want it to name the broken answer without the key", err)
+	}
+}
+
 func TestSendRefusesARedirect(t *testing.T) {
 	reached := make(chan struct{}, 1)
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

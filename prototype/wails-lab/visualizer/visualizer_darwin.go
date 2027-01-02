@@ -147,7 +147,10 @@ import (
 	"unsafe"
 )
 
-const statePollInterval = 20 * time.Millisecond
+const (
+	statePollInterval = 20 * time.Millisecond
+	loadLimit         = 10 * time.Second
+)
 
 // View is a guarded webview inside a window of the app.
 type View struct {
@@ -157,7 +160,8 @@ type View struct {
 
 // Open shows html in a guarded webview on top of the content of window, which is
 // an NSWindow. It returns once the page has loaded. It shows nothing and returns
-// an error when WebKit refuses one of the guards. Call it off the main thread.
+// an error when WebKit refuses one of the guards or when the page has not loaded
+// after ten seconds. Call it off the main thread.
 func Open(ctx context.Context, window unsafe.Pointer, bounds Bounds, html string) (*View, error) {
 	if window == nil {
 		return nil, errors.New("open visualizer: the window is closed")
@@ -173,7 +177,9 @@ func Open(ctx context.Context, window unsafe.Pointer, bounds Bounds, html string
 
 	view := &View{native: C.pirapVisualizerOpen(window,
 		C.double(bounds.X), C.double(bounds.Y), C.double(bounds.Width), C.double(bounds.Height), folder, page)}
-	if err := view.waitUntilShown(ctx); err != nil {
+	loading, stop := context.WithTimeout(ctx, loadLimit)
+	defer stop()
+	if err := view.waitUntilShown(loading); err != nil {
 		view.Close()
 		return nil, fmt.Errorf("open visualizer: %w", err)
 	}

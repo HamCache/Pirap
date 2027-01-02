@@ -11,39 +11,46 @@ const open = async (page: Page, theme: (typeof THEMES)[number]) => {
 };
 
 const contrastOnPixels = async (page: Page, text: Locator) => {
-  const color = await text.evaluate((element) => getComputedStyle(element).color);
+  const { color, opacity } = await text.evaluate((element) => {
+    let opacity = 1;
+    for (let at: Element | null = element; at; at = at.parentElement) opacity *= Number(getComputedStyle(at).opacity);
+
+    return { color: getComputedStyle(element).color, opacity };
+  });
   await text.evaluate((element) => element.setAttribute("style", "color: transparent !important"));
   const picture = await text.screenshot();
   await text.evaluate((element) => element.removeAttribute("style"));
 
   return page.evaluate(
-    async ({ color, source }) => {
+    async ({ color, opacity, source }) => {
       const image = new Image();
       image.src = source;
       await image.decode();
-      const canvas = new OffscreenCanvas(image.width, image.height);
+      const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) throw new Error("no 2d context");
-      const luminance = (pixels: Uint8ClampedArray, at: number) =>
+      const luminance = (channels: number[]) =>
         [0.2126, 0.7152, 0.0722].reduce((sum, weight, channel) => {
-          const value = (pixels[at + channel] ?? 0) / 255;
+          const value = (channels[channel] ?? 0) / 255;
 
           return sum + weight * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
         }, 0);
       context.fillStyle = color;
       context.fillRect(0, 0, 1, 1);
-      const ink = luminance(context.getImageData(0, 0, 1, 1).data, 0);
+      const ink = [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
       context.drawImage(image, 0, 0);
       const pixels = context.getImageData(0, 0, image.width, image.height).data;
       let worst = 21;
       for (let at = 0; at < pixels.length; at += 4) {
-        const ground = luminance(pixels, at);
-        worst = Math.min(worst, (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05));
+        const behind = [...pixels.slice(at, at + 3)];
+        const ground = luminance(behind);
+        const letter = luminance(ink.map((channel, index) => channel * opacity + (behind[index] ?? 0) * (1 - opacity)));
+        worst = Math.min(worst, (Math.max(letter, ground) + 0.05) / (Math.min(letter, ground) + 0.05));
       }
 
       return worst;
     },
-    { color, source: `data:image/png;base64,${picture.toString("base64")}` },
+    { color, opacity, source: `data:image/png;base64,${picture.toString("base64")}` },
   );
 };
 
@@ -78,7 +85,11 @@ for (const theme of THEMES) {
       const side = page.getByRole("complementary", { name: "รายการ request" });
       const texts = {
         heading: side.getByRole("heading", { name: "Collections" }),
-        method: side.getByRole("list").getByText("GET", { exact: true }).first(),
+        get: side.getByRole("list").getByText("GET", { exact: true }).first(),
+        put: side.getByRole("list").getByText("PUT", { exact: true }).first(),
+        delete: side.getByRole("list").getByText("DEL", { exact: true }).first(),
+        selectedMethod: side.getByRole("list").locator('[aria-current="true"] .method'),
+        selectedName: side.getByRole("list").locator('[aria-current="true"] .name-text'),
         flowTag: side.getByRole("list").getByText("Flow", { exact: true }).first(),
         menu: page.getByRole("navigation").getByText("Flows"),
         version: page.getByRole("contentinfo").getByText("v0.2.0"),

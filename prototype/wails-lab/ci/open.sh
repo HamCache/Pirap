@@ -22,4 +22,9 @@ case "$(uname -s)" in
   Linux) import -window root "$picture" ;;
   *) powershell -NoProfile -File "$(dirname "$0")/picture.ps1" "$picture" ;;
 esac
-echo "open: $app ran for $seconds seconds, picture at $picture"
+if ! grep -q "rendered" "$picture.log"; then
+  echo "open: $app drew no page within $seconds seconds"
+  cat "$picture.log"
+  exit 1
+fi
+echo "open: $app drew its page and ran for $seconds seconds, picture at $picture"
