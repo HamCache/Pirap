@@ -27,6 +27,8 @@ use super::{
 const PATIENCE_WITH_A_LOCK: Duration = Duration::from_secs(1);
 const PATIENCE_AFTER_A_COMMIT: Duration = Duration::from_secs(5);
 
+const AFTER_COMMIT: &str = "PIRAP_AFTER_COMMIT";
+
 type Written<T> = Result<T, ChangesError<RawText>>;
 
 pub(super) fn trees_of(
@@ -66,6 +68,17 @@ fn index_lines(versions: &BTreeMap<BString, Option<Version>>, zero: ObjectId) ->
         }
     }
     lines
+}
+
+fn hook_that_waits_for_the_lock() -> String {
+    let pirap = std::process::id();
+    format!(
+        "hook.pirap-index-lock.command=\
+         case \"$GIT_TRACE2_PARENT_SID\" in \"\"|*/*) exit 0;; esac; \
+         (: > \"${AFTER_COMMIT}\") 2>/dev/null || exit 0; \
+         while [ -e \"${AFTER_COMMIT}\" ] && kill -0 {pirap} 2>/dev/null; \
+         do /bin/sleep 0.01; done; exit 0"
+    )
 }
 
 fn failure(ran: &Ran) -> ChangesError<RawText> {
@@ -192,6 +205,7 @@ impl RepositoryChanges {
         let variables = [
             ("GIT_INDEX_FILE", index_for_git.as_os_str()),
             ("GIT_TRACE2_EVENT", work.bench.trace.as_os_str()),
+            (AFTER_COMMIT, work.bench.after_commit.as_os_str()),
         ];
         let moved = |place: &Place| {
             let now = refs::head_commit(&place.repository).ok().flatten();
@@ -204,17 +218,31 @@ impl RepositoryChanges {
         let mut moved_to = None;
         let mut traced = 0;
         let mut look_at_the_head = || {
+            let is_git_waiting = work.bench.after_commit.symlink_metadata().is_ok();
             let size = work.bench.trace.metadata().map_or(0, |trace| trace.len());
-            if work.lock.is_held() && size != std::mem::replace(&mut traced, size) {
+            let has_news = size != std::mem::replace(&mut traced, size) || is_git_waiting;
+            if work.lock.is_held() && has_news {
                 moved_to = moved(&work.place);
                 if moved_to.is_some() {
                     work.lock.release();
                 }
             }
+            if is_git_waiting {
+                let _ = fs::remove_file(&work.bench.after_commit);
+            }
         };
+        let hook = hook_that_waits_for_the_lock();
+        let arguments = [
+            "-c",
+            "hook.pirap-index-lock.event=post-commit",
+            "-c",
+            &hook,
+            "commit",
+            "--file=-",
+        ];
         let ran = self.program.run(
             &work.place.worktree,
-            &["commit", "--file=-"],
+            &arguments,
             &variables,
             message.as_bytes().to_vec(),
             stop,

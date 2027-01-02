@@ -6,13 +6,15 @@ use std::time::{Duration, SystemTime};
 
 const OF_A_COMMIT: &str = "pirap-commit-";
 const INDEX: &str = "index";
-const FILES: [&str; 3] = [INDEX, "index.lock", "trace"];
+const AFTER_COMMIT: &str = "after-commit";
+const FILES: [&str; 4] = [INDEX, "index.lock", "trace", AFTER_COMMIT];
 const OLD: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub(super) struct Workbench {
     folder: PathBuf,
     pub index: PathBuf,
     pub trace: PathBuf,
+    pub after_commit: PathBuf,
 }
 
 impl Workbench {
@@ -28,6 +30,7 @@ impl Workbench {
                     return made.map(|()| Self {
                         index: folder.join(INDEX),
                         trace: folder.join("trace"),
+                        after_commit: folder.join(AFTER_COMMIT),
                         folder,
                     });
                 }
