@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { readTheme } from "@lab/core/libs/readTheme";
 import { readView } from "@lab/core/libs/readView";
-import { Lab } from "@lab/features/lab/Lab";
+import { Lab } from "@lab/app/Lab";
 import "./theme.css";
 
 const theme = readTheme(window.location.search);
