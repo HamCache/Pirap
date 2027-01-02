@@ -9,7 +9,7 @@ step() {
 }
 
 run_tests() {
-  step cargo test "$@" --all-features --locked --quiet --no-fail-fast
+  step python3 -B tasks/run_tests.py "$@" --all-features --locked
 }
 
 on_any_system() {
@@ -17,6 +17,7 @@ on_any_system() {
   step python3 -B tasks/branch_check_test.py
   step python3 -B tasks/licences_test.py
   step python3 -B tasks/perf_test.py
+  step python3 -B tasks/run_tests_test.py
   step cargo deny --all-features --locked check licenses bans sources
 }
 
