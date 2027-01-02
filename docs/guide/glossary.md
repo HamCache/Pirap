@@ -69,9 +69,9 @@ terms:
   - name: Example
     text: A saved response of a request, with the request that caused it. Planned for version 0.4.0.
   - name: AI panel
-    text: The panel at the right of the window where you tell an AI program what to do in Pirap. Planned for version 0.8.0.
+    text: The panel at the right of the window where you tell an AI what to do in Pirap. Planned for version 0.8.0.
   - name: Provider
-    text: The AI program that the AI panel uses, such as Claude Code. Planned for version 0.8.0.
+    text: The company or address whose AI the AI panel uses, such as Anthropic. Planned for version 0.8.0.
 ---
 
 # Glossary

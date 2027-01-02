@@ -144,7 +144,7 @@ The AI can undo its own changes. If you changed the file after it, it cannot.
 | On macOS, the system asks again for a folder or the Keychain after an update | Open Pirap and allow it. |
 | The AI program says that MCP is off | Turn it on in the MCP menu. |
 
-From version `0.8.0`, you can also use an AI program inside the app. See [AI in the app](./ai).
+From version `0.8.0`, the app also has an AI panel that uses your own API key. See [AI in the app](./ai).
 
 ## Common questions
 

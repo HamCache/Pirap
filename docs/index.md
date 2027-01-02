@@ -11,7 +11,7 @@ faq:
   - q: Does Pirap need an account or a cloud?
     a: No. Your work is a folder of YAML files on your computer. You share it through git or any other tool that shares files.
   - q: Does Pirap send my data anywhere?
-    a: By design, only where you send it. Pirap has no telemetry, no crash reports and no server of its own. It connects to the servers that your requests and scripts use, including sign-in servers, redirects and proxies. It asks before it downloads a script package from npm or JSR, and before a visualizer page loads a file from a host. It never pushes to git.
+    a: By design, only where you send it. Pirap has no telemetry, no crash reports and no server of its own. It connects to the servers that your requests and scripts use, including sign-in servers, redirects and proxies. It asks before it downloads a script package from npm or JSR, and before a visualizer page loads a file from a host. It never pushes to git. From version 0.8.0, if you add an API key for the AI panel, it also sends your messages and what the AI opens to that provider.
   - q: Can I move my Postman collections to Pirap?
     a: That is planned for version 0.3.0, with the import of Postman v2.0, v2.1 and v3 collections.
   - q: How does Pirap relate to axum-autodoc?
@@ -170,7 +170,7 @@ Executors, stages and thresholds will keep their k6 names, and you will be able 
 <section aria-labelledby="ai">
 
 <SectionHead id="ai" title="Planned for 0.8.0: say what you want">
-An AI program you already have, such as Claude Code, will write requests, send them and build flows in Pirap. At first it will ask before it sends or changes something, and Pirap's tools will never show it a secret. It stays off until you choose it.
+An AI will write requests, send them and build flows in Pirap. You will choose the provider and use your own API key. At first it will ask before it sends or changes something, and Pirap's tools will show it a secret as `***`. It stays off until you choose a provider and agree.
 </SectionHead>
 
 <Shot name="ai" alt="The AI panel beside a request: the steps it did, and a card that asks before it sends POST /orders/1043/cancel to localhost:3000" caption="Design draft of the AI panel." />

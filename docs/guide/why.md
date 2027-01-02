@@ -46,7 +46,7 @@ Pirap is a planned API client that stores your work as files in a folder you cho
 | Scripts | The `pm` commands that common Postman scripts use | The same |
 | Mock server | None | Built in, on your computer |
 | Load tests | None | Built in, with k6 names. Runs k6 scripts with the k6 you installed |
-| AI access | None | A local MCP server, off until you turn it on, and an AI panel |
+| AI access | None | A local MCP server, off until you turn it on, and an AI panel that uses your own API key |
 | Systems | macOS, Windows and Linux | The same |
 
 Both columns are plans. Nothing is released.

@@ -364,7 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
     <a class="doc" href="07-mock-server.html" aria-current="page"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
     <div class="open">
     <a href="#frame">ภาพรวม</a>
-    <a href="#decisions">การตัดสินใจ <span class="count">6</span></a>
+    <a href="#decisions">การตัดสินใจ</a>
     <a href="#design">การออกแบบ</a>
     <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
     <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
@@ -384,126 +384,60 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="frame">
   <h2>ภาพรวม</h2>
-  <p class="lead">เปิด server จำลองในเครื่องที่ตอบแทน API จริงได้ สร้างจาก OpenAPI, Bruno, Postman, HAR หรือคำตอบที่เพิ่งได้ แล้วเห็นทุกคำขอที่เข้ามาพร้อมเหตุผลว่าทำไมได้คำตอบนั้น รวมถึงนำเข้าตัวอย่างคำตอบ, Mock และ package ของทีมจาก Postman ได้</p>
+  <p class="lead">เปิด server จำลองในเครื่องที่ตอบแทน API จริงได้ ทั้ง HTTP, GraphQL, SSE และ WebSocket เริ่มเปล่าหรือสร้างจาก Collection, OpenAPI, Bruno, Postman, HAR หรือคำตอบที่เพิ่งได้ แล้วเห็นทุกคำขอที่เข้ามาพร้อมเหตุผลว่าทำไมได้คำตอบนั้น รวมถึงนำเข้าตัวอย่างคำตอบ, Mock และ package ของทีมจาก Postman ได้</p>
   <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
-  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/07-mock-server.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 6 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
-  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/13</b></p>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/07-mock-server.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/14</b></p>
   <div class="frame">
     <div><b>Goal</b><span>แอปของผู้ใช้เรียก Mock server ของพิราบแทน API จริงได้ ตั้งแต่ก่อน backend เสร็จ และจำลองกรณีช้า ผิด หรือล่มได้ และสามอย่างที่หน้า import เคยบอกว่านำเข้าไม่ได้ ใช้ได้ครบ</span></div>
     <div><b>Smallest change</b><span>ชนิด Mock กับกติกาเลือกคำตอบใน domain, ไฟล์ใน mocks/, package ใหม่ชื่อ mock ที่เปิด port, ตัวแปลงไฟล์, เมนู Mock Server, ตัวอย่างคำตอบใน Request และ package ของทีมใน workspace</span></div>
-    <div><b>Done check</b><span>Mock ที่สร้างจากเอกสารของ axum-autodoc และจากไฟล์ mock ของ Bruno ตอบ client จริงได้ถูก status, header และ body ทุกเส้นทาง เว็บอื่นเรียกไม่ได้ และไฟล์ Postman ที่มีตัวอย่าง, Mock กับ <code>@shop/helpers</code> นำเข้าแล้วใช้ได้ทั้งสามอย่าง</span></div>
+    <div><b>Done check</b><span>Mock ที่สร้างจากเอกสารของ axum-autodoc และจากไฟล์ mock ของ Bruno ตอบ client จริงได้ถูก status, header และ body ทุกเส้นทาง รวม SSE กับ WebSocket เว็บอื่นเรียกไม่ได้ และไฟล์ Postman ที่มีตัวอย่าง, Mock กับ <code>@shop/helpers</code> นำเข้าแล้วใช้ได้ทั้งสามอย่าง</span></div>
   </div>
 </section>
 
 <section id="decisions">
   <h2>การตัดสินใจ</h2>
-  <div class="waiting">
-    <h3>รอคุณตัดสิน · 6 เรื่อง</h3>
-    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินทั้ง 6 เรื่องใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 6 เรื่องในงาน "ช่วง 7: Mock server (ทำต่อจากช่วง 3)" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
-
-1. Mock server เป็นรูปแบบไฟล์ของพิราบเอง และแปลงเข้าออกกับ Bruno แบบนี้ใช่ไหม
-   เลือกไว้: ใช่ ตาม Q301
-   เพราะ: คุณเปิดไว้ทั้งสองทาง ใช้ไฟล์ของ Bruno ตรงๆ แล้วเปิดสลับกับ Bruno ได้ แต่ต้องตามรูปแบบที่ยังเป็น Beta และเก็บความสามารถส่วนที่เกินจาก Bruno ไม่ได้
-
-2. ทำ Mock ก่อน Flows และเลื่อนเลขรุ่นของช่วงที่เหลือหนึ่งขั้นใช่ไหม
-   เลือกไว้: ใช่ ตาม Q305: Mock 0.4.0, Flows 0.5.0, Load test 0.6.0, MCP 0.7.0
-   เพราะ: คุณบอกให้ทำหลังช่วง 3 จึงถือว่าทำก่อนช่วง 4 และต้องแทนการจับคู่เลขรุ่นใน Q50 ที่คุณเคยยืนยัน
-
-3. รุ่นแรกจำลองเฉพาะ HTTP กับ GraphQL และไม่มี script พอไหม
-   เลือกไว้: พอ ตาม Q304
-   เพราะ: WebSocket, SSE, gRPC และ Kafka เพิ่มงานอีกมาก ส่วน script ใน Mock ทำให้ต้องถามเรื่องความเชื่อถือทุกครั้งที่เปิดไฟล์ของคนอื่น
-
-4. มีการส่งต่อไป server จริงในช่วงนี้ไหม
-   เลือกไว้: มี เป็นค่าที่ต้องเปิดเอง ตาม Q311
-   เพราะ: เป็นสิ่งแรกที่ผู้ใช้ Bruno ขอในกระทู้รับความเห็น และเป็นงานย่อยแยก ตัดออกได้โดยไม่กระทบส่วนอื่น
-
-5. ร่างหน้าจอ Mock ใช้แบบนี้ได้ไหม
-   เลือกไว้: ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้
-   เพราะ: กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ
-
-6. package ของทีม Postman ใช้วิธีวางโค้ดครั้งเดียวแล้วเก็บใน workspace ได้ไหม
-   เลือกไว้: ได้ ตาม Q324
-   เพราะ: Postman ไม่มีทางให้ดึงโค้ดออกเป็นไฟล์หรือผ่านลิงก์ในเอกสาร อีกทางคือต่อบัญชี Postman ซึ่งขัดกับที่พิราบไม่ใช้บัญชี
-
-หน้างาน: .hamcache/history/pirap-api-client/phases/07-mock-server.html
-อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
-
-กรอบของงานเดิม:
-- Goal: แอปของผู้ใช้เรียก Mock server ของพิราบแทน API จริงได้ ตั้งแต่ก่อน backend เสร็จ และจำลองกรณีช้า ผิด หรือล่มได้ และสามอย่างที่หน้า import เคยบอกว่านำเข้าไม่ได้ ใช้ได้ครบ
-- Smallest change: ชนิด Mock กับกติกาเลือกคำตอบใน domain, ไฟล์ใน mocks/, package ใหม่ชื่อ mock ที่เปิด port, ตัวแปลงไฟล์, เมนู Mock Server, ตัวอย่างคำตอบใน Request และ package ของทีมใน workspace
-- Done check: Mock ที่สร้างจากเอกสารของ axum-autodoc และจากไฟล์ mock ของ Bruno ตอบ client จริงได้ถูก status, header และ body ทุกเส้นทาง เว็บอื่นเรียกไม่ได้ และไฟล์ Postman ที่มีตัวอย่าง, Mock กับ @shop/helpers นำเข้าแล้วใช้ได้ทั้งสามอย่าง
-
-ส่วนที่งานนี้แตะ:
-- ชนิดและกติกาใน domain: เส้นทาง, คำตอบ, เงื่อนไข, การเลือกคำตอบพร้อมเหตุผล, การใส่ค่าจากคำขอ, ตัวอย่าง (Example) ของ Request และเมนู Mock ของ History ตาม Q304, Q306 ถึง Q310, Q322, Q332, Q333 กับ Q335 เป็นฟังก์ชันล้วน ไม่แตะเครือข่ายหรือไฟล์: packages/domain/mock, packages/domain/request, packages/domain, e2e
-- ไฟล์ใน workspace: mocks/, ไฟล์ตัวอย่างข้าง request และ packages/ ของทีม พร้อมร่าง, การสลับ branch, การย้ายกับลบตาม request, ตัวตรวจค่าลับ, การยอมต่อเครื่อง และ History ตาม Q314, Q316, Q317, Q322, Q324, Q328, Q329 และ Q333: packages/store, packages/domain, packages/application, packages/application/session, packages/application/ports
-- ตัวเปิด port: package mock ที่เปิด port ของเครื่อง กับ port ของชั้น application สำหรับเริ่ม หยุด และเปลี่ยนเส้นทางขณะเปิด, ตรวจ Host กับเว็บ, CORS, เพดาน, หน่วงเวลา, ตัดการเชื่อมต่อ และรายการคำขอ ตาม Q312, Q313, Q315, Q320, Q330, Q331 และ Q334 แล้วต่อเข้าโปรแกรมจริง · ตรวจตอนเริ่มงานว่า net/http (เสนอ) ให้ status ตาม Q341 ได้ครบเองแค่ไหน โดยเฉพาะ 431 และ 503 ตอนเกินจำนวนการเชื่อมต่อ: packages/mock, packages/application/mock, packages/application/ports, packages/pirap, packages/README.md, e2e
-- ตัวแปลงไฟล์: Mock ของ Bruno v1 กับ v2 เข้า และ v2 ออก, ตัวอย่างของ Postman, Bruno และ OpenAPI เข้าและออก, HAR, เส้นทางจาก OpenAPI กับ Swagger 2.0, mock แบบ JavaScript ของ Postman และชื่อ package ที่ขาด ตาม Q301, Q302, Q323 และ Q325: packages/codec, tasks/verify-exports.sh
-- งานในชั้น application ที่ใช้หลายแหล่งพร้อมกัน: สร้าง Mock จาก Collection โดยใช้ตัวอย่างก่อน History, ป้ายตัวอย่างเปลี่ยนพร้อมความต่าง, อ่านเอกสาร OpenAPI ใหม่โดยไม่ทับงานผู้ใช้, เลิกทำ import และ package ของทีมที่ pm.require("@team/name") อ่านจาก workspace พร้อมการเชื่อถือด้วย hash ทีละตัว แม้ package เรียกกันเอง ตาม Q302, Q319, Q323, Q324 และ Q335: packages/application/mock, packages/application/session, packages/application/ports, packages/script, packages/domain, e2e
-- ส่งต่อไป server จริงและเก็บคำตอบจริงมาเป็นคำตอบจำลอง ตาม Q311, Q329 และ Q331 · ต้องตรวจว่าตัวรับและตัวส่ง HTTP ของ Go รักษาลำดับ ตัวพิมพ์ของชื่อ header และไม่เติม header เองได้แค่ไหน ตามที่ T8 ต้องการ · ถ้าตัดออก ให้ตัดช่องส่งต่อในงาน 7, การทดสอบ T8 และสถานะ set กับ consent ของร่างด้วย: packages/mock, packages/net, packages/application/mock, e2e
-- หน้าจอ: เมนู Mock Server กับจุดที่ไอคอน, รายการ, เส้นทาง, คำตอบ, คำขอที่เข้ามา, ตั้งค่า, คำถามก่อนส่งต่อ, อ่านเอกสารใหม่, แท็บ Examples กับความต่าง, เพิ่มเข้า Mock, หน้า import ที่รับทั้งสามอย่าง, หน้า package ของทีม, แท็บ Mock ของ History, คีย์ลัด, ⌘K, ย้ายปุ่มภาษาลงแถบล่างตาม Q337 ย้าย MCP ลงกลุ่มล่างตาม Q343 และสองภาษา เริ่มจากวาดร่าง import ถ้ายังไม่มี และแก้ร่าง request, devtools, settings และ history ให้ตรงกับร่าง mock: packages/ui, packages/icons, packages/text, packages/domain, drafts/
-- ออกรุ่น 0.4.0: เลขรุ่น, CHANGELOG, ตัวติดตั้งของสามระบบ และแถวใหม่ใน perf · กลับมาอัปเดตเว็บเอกสารตาม Q475: mock-servers.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม แท็บ Examples ในหน้า requests.md และ package ของทีมใน scripts.md · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วย tasks/doc-shots.sh: build/config.yml, CHANGELOG.md, tasks/doc-shots.sh, tasks/perf-budgets.json, e2e/examples/perf, docs/guide/mock-servers.md, docs/guide/requests.md, docs/guide/scripts.md, docs/guide/import-export.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md
-
-การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
-- T1 แอปจริงเรียก Mock แทน API จริงได้: go test ./e2e/... -run TestMockServer สร้าง Mock จากเอกสาร axum-autodoc 3.0, 3.1 และ 3.2, จาก Swagger 2.0 ที่มี basePath, จาก OpenAPI ที่ servers มี path, จากไฟล์ mock ของ Bruno และจาก Collection ของ Postman ที่ใช้ {{base_url}} แล้วเรียกทุกเส้นทางด้วย client ที่ไม่ใช่ของพิราบโดยเปลี่ยนแค่ host รวมคำตอบที่หน่วงเวลา 200 ms และที่ตัดการเชื่อมต่อ (todo)
-- T2 เลือกคำตอบถูกตัว และตรงกับ Bruno: go test ./packages/domain/... -run TestMockMatch กับชุดกรณีที่รันผ่านตัวเลือกของ Bruno 4.4 แล้วบันทึกผลไว้ และกรณีของพิราบเอง: ครั้งที่เรียก, header ของ Postman, ค่าที่หายไป และ JSON ที่อ่านไม่ได้ (todo)
-- T3 ไฟล์เข้าออกได้ และไม่มีอะไรหายเงียบ: go test ./packages/codec/... -run 'TestMockFiles|TestExamples' แล้ว ./tasks/verify-exports.sh mock ให้ @usebruno/filestore แบบล็อกรุ่นเปิดไฟล์ที่ export (todo)
-- T4 สามรายการที่เคยนำเข้าไม่ได้ ใช้ได้จริง: go test ./e2e/... -run TestImportAllIn นำเข้าไฟล์ Postman ที่มีตัวอย่าง 12 รายการใน 7 request ซึ่งบางรายการเป็น /orders/{{id}} และ script ที่เรียก @shop/helpers วางโค้ด package สร้าง Mock จากตัวอย่าง ส่ง request ไปที่ Mock แก้ตัวอย่างหนึ่งรายการ ลบ request นอกแอปหนึ่งรายการ แก้เอกสาร OpenAPI แล้วอ่านใหม่ จากนั้นเลิกทำ import (todo)
-- T5 เว็บอื่นและเครื่องอื่นเรียก Mock ไม่ได้ และคำขออันตรายไม่ทำให้ค้าง: go test ./e2e/... -run TestMockHostile: Origin แปลกปลอมและ null, คำขอที่มี Sec-Fetch-Site: cross-site แต่ไม่มี Origin, เว็บที่เพิ่มมากับไฟล์จาก git, Host แปลกปลอม, Host เป็น 10.0.2.2 กับ host.docker.internal, ที่อยู่ของเครื่องใน LAN, body 11 MB, header และ body ที่ส่งไม่จบ, 300 การเชื่อมต่อ, regex ที่ยาวมาก, ค่าจากคำขอที่มีขึ้นบรรทัดใหม่, เครื่องหมายคำพูด, แท็ก HTML กับ XML, 1,"admin":true ในช่องที่ไม่มีเครื่องหมายคำพูด และค่าที่มี {{$guid}} (todo)
-- T6 ค่าลับไม่หลุดผ่าน Mock, ตัวอย่าง หรือ package: go test ./e2e/... -run TestSecretLeak เพิ่มทาง: คำตอบจริงที่มี token กับ Set-Cookie, กดบันทึกคำตอบที่เพิ่งได้เป็นตัวอย่างจาก request ที่ใช้ตัวแปรลับใน URL, header และ body, ตัวอย่างจากไฟล์ import, โค้ด package, header ของคำขอที่เข้ามา แล้วค้นไฟล์ที่เข้า git, History, ร่าง, ไฟล์ export และรายการคำขอ (todo)
-- T7 เริ่ม หยุด และสลับ branch แล้วไม่มีอะไรค้าง: go test ./e2e/... -run TestMockLifecycle: port ที่โปรแกรมอื่นใช้ทั้งแบบ 127.0.0.1 และทุกที่อยู่, เปิด 10 Mock, แก้ขณะเปิด, สลับไป branch ที่ไม่มี Mock, merge ที่ทำให้เส้นทางซ้ำ, เปลี่ยน workspace, การเชื่อมต่อว่าง 30 วินาที, คำตอบที่หน่วง 60 วินาที, ปิดแอป และ kill ขณะมีคำขอที่หน่วงอยู่ (todo)
-- T8 ส่งต่อไป server จริงถูกต้องและปลอดภัย: go test ./e2e/... -run TestMockForward: body ใหญ่, redirect, server ที่ไม่ตอบ, ที่อยู่ที่วนกลับมา Mock เอง, Mock ก ไป ข แล้วกลับมา ก, ที่อยู่ส่งต่อที่เปลี่ยนเพราะสลับ branch, หน้าเว็บจาก localhost:5173 ที่อ่านคำตอบซึ่งส่งต่อ และเว็บที่ไม่อนุญาตทั้งที่มีและไม่มี Origin ถ้าผู้ใช้ตัดงาน 6 ออก ให้ตัดข้อนี้พร้อมกัน (todo)
-- T9 หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง: bun run --filter @pirap/ui test mock แล้วเปิด Pirap Dev.app เทียบกับร่าง mock ทั้ง 20 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 และดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด (todo)
-- T10 เร็วพอ และไม่ทำให้แอปช้า: ./tasks/perf.sh เพิ่มแถว: Mock 500 เส้นทางที่ 1,000 คำขอต่อวินาที ขณะเปิดหน้าคำขอที่เข้ามา, สร้าง Mock จาก OpenAPI 1,000 operation และเปิด Collection ที่มีตัวอย่าง 2,000 รายการ (todo)
-- T11 ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ: ./tasks/check.sh, hamcache:review รวมด้านความปลอดภัย, comments.py --check และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม แล้วเปิด workspace ของรุ่น 0.3.0 ที่มี request ชื่อ X.examples ด้วยรุ่นนี้ และเปิด workspace ใหม่ด้วยแอปรุ่น 0.3.0 (todo)
-- T12 รุ่น 0.4.0 ดาวน์โหลดแล้วเปิดได้ และ docs ใช้ภาพจริง: ./tasks/release-check.sh 0.4.0 และ ./tasks/package.sh 0.4.0 บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 และเทียบทุกจุดใน docs กับ README ที่คู่ชื่อเมนูกับเลขรุ่น ให้ตรงกับตารางรุ่นในแผนหลัก (todo)
-- T13 เว็บเอกสารตรงกับแอปที่สร้างจริง ไม่ใช่กับแผน: ! grep -rlE '^planned: 7$|&lt;Planned :phase="7"' docs/guide และ ./tasks/check.sh docs แล้วให้ผู้ตรวจอิสระที่ไม่ได้เขียนเทียบทุกหน้าในงานย่อย 8 กับโค้ดและแอป 0.4.0 ที่ build แล้ว (todo)
-
-คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
-1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
-2. คุยทีละเรื่องตามลำดับ: อธิบายสั้นๆ ว่าตอนนี้เลือกอะไรไว้ เพราะอะไร และกระทบส่วนไหนของงาน เสนอทางเลือก รวมถึงคงแบบเดิม แต่ละทางบอกข้อดี ข้อเสีย และสิ่งที่ต้องแก้ บอกว่าคุณแนะนำทางไหน แล้วถามว่าผมอยากได้แบบไหน
-3. ถามต่อจนเข้าใจตรงกันก่อนไปเรื่องถัดไป ถ้าคำตอบเรื่องหนึ่งกระทบอีกเรื่อง ให้บอกผม
-
-เมื่อคุยครบทุกเรื่องแล้ว:
-- เรื่องที่ผมคงแบบเดิม: บันทึกคำตอบว่าผมยืนยัน ด้วยคำสั่ง settle ของ work tool
-- เรื่องที่ผมเปลี่ยน: หาทุกจุดที่พึ่งการตัดสินใจเดิม ทั้งโค้ด test และเอกสาร แล้วแก้เฉพาะจุดเหล่านั้น รันการทดสอบที่เกี่ยวข้องซ้ำ ถ้ายังไม่มีข้อไหนพิสูจน์แบบใหม่ให้เพิ่มหนึ่งข้อ บันทึกคำตอบใหม่ด้วยคำสั่ง settle แก้ส่วนที่เปลี่ยนตาม และถ้า .hamcache/memory/ บันทึกเรื่องนั้นไว้ ให้แก้ให้ตรงกัน
-- เรื่องที่ผมยังไม่ตัดสิน: ปล่อยให้เปิดรอไว้ตามเดิม
-- สุดท้ายสรุปว่าเปลี่ยนอะไร ตรวจอย่างไร และมีอะไรที่ยังไม่ได้ตรวจ</code></pre></details>
-    <article class="ask" data-ask="open">
-      <h3>Mock server เป็นรูปแบบไฟล์ของพิราบเอง และแปลงเข้าออกกับ Bruno แบบนี้ใช่ไหม</h3>
-      <p><b>เลือกไว้:</b> ใช่ ตาม Q301</p>
-      <p><b>เพราะ:</b> คุณเปิดไว้ทั้งสองทาง ใช้ไฟล์ของ Bruno ตรงๆ แล้วเปิดสลับกับ Bruno ได้ แต่ต้องตามรูปแบบที่ยังเป็น Beta และเก็บความสามารถส่วนที่เกินจาก Bruno ไม่ได้</p>
-    </article>
-    <article class="ask" data-ask="open">
-      <h3>ทำ Mock ก่อน Flows และเลื่อนเลขรุ่นของช่วงที่เหลือหนึ่งขั้นใช่ไหม</h3>
-      <p><b>เลือกไว้:</b> ใช่ ตาม Q305: Mock 0.4.0, Flows 0.5.0, Load test 0.6.0, MCP 0.7.0</p>
-      <p><b>เพราะ:</b> คุณบอกให้ทำหลังช่วง 3 จึงถือว่าทำก่อนช่วง 4 และต้องแทนการจับคู่เลขรุ่นใน Q50 ที่คุณเคยยืนยัน</p>
-    </article>
-    <article class="ask" data-ask="open">
-      <h3>รุ่นแรกจำลองเฉพาะ HTTP กับ GraphQL และไม่มี script พอไหม</h3>
-      <p><b>เลือกไว้:</b> พอ ตาม Q304</p>
-      <p><b>เพราะ:</b> WebSocket, SSE, gRPC และ Kafka เพิ่มงานอีกมาก ส่วน script ใน Mock ทำให้ต้องถามเรื่องความเชื่อถือทุกครั้งที่เปิดไฟล์ของคนอื่น</p>
-    </article>
-    <article class="ask" data-ask="open">
-      <h3>มีการส่งต่อไป server จริงในช่วงนี้ไหม</h3>
-      <p><b>เลือกไว้:</b> มี เป็นค่าที่ต้องเปิดเอง ตาม Q311</p>
-      <p><b>เพราะ:</b> เป็นสิ่งแรกที่ผู้ใช้ Bruno ขอในกระทู้รับความเห็น และเป็นงานย่อยแยก ตัดออกได้โดยไม่กระทบส่วนอื่น</p>
-    </article>
-    <article class="ask" data-ask="open">
-      <h3>ร่างหน้าจอ Mock ใช้แบบนี้ได้ไหม</h3>
-      <p><b>เลือกไว้:</b> ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้</p>
-      <p><b>เพราะ:</b> กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ</p>
-    </article>
-    <article class="ask" data-ask="open">
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>ตัวอย่างคำตอบอยู่ใน Mock ที่เดียว ไม่อยู่ใต้ Request แบบ Postman กับ Bruno ใช่ไหม: ไม่ใช่ ให้รองรับตัวอย่างที่บันทึกไว้ด้วย จึงเก็บไว้กับ Request ตาม Q321 และ Q322 <span class="who">ผู้ใช้</span></li>
+    <li>Mock server เป็นรูปแบบไฟล์ของพิราบเอง และแปลงเข้าออกกับ Bruno แบบนี้ใช่ไหม: ใช่ ตาม Q301 <span class="who">ผู้ใช้</span></li>
+    <li>ทำ Mock ก่อน Flows และเลื่อนเลขรุ่นของช่วงที่เหลือหนึ่งขั้นใช่ไหม: ใช่ ตาม Q305: Mock 0.4.0, Flows 0.5.0, Load test 0.6.0, MCP 0.7.0 <span class="who">ผู้ใช้</span></li>
+    <li>รุ่นแรกจำลองเฉพาะ HTTP กับ GraphQL และไม่มี script พอไหม: ไม่พอ ให้เพิ่ม SSE กับ WebSocket ในรุ่นแรก ส่วน script ยังไม่มี ตาม Q346 <span class="who">ผู้ใช้</span></li>
+    <li>มีการส่งต่อไป server จริงในช่วงนี้ไหม: มี แต่ปิดไว้ก่อนและผู้ใช้เปิดเอง ตาม Q311 รวม SSE กับ WebSocket ตาม Q350 <span class="who">ผู้ใช้</span></li>
+    <li>ร่างหน้าจอ Mock ใช้แบบนี้ได้ไหม: ได้ ใช้โครงนี้ และเพิ่มหน้าสร้างจาก Collection, เริ่มเปล่า, SSE, WebSocket และการเชื่อมต่อที่เปิดอยู่ ตาม Q351 หน้าที่เพิ่มรอผู้ใช้ดู <span class="who">ผู้ใช้</span></li>
+    <li>package ของทีม Postman ใช้วิธีวางโค้ดครั้งเดียวแล้วเก็บใน workspace ได้ไหม: ได้ ตาม Q324 <span class="who">ผู้ใช้</span></li>
+  </ul>
+  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
       <h3>package ของทีม Postman ใช้วิธีวางโค้ดครั้งเดียวแล้วเก็บใน workspace ได้ไหม</h3>
       <p><b>เลือกไว้:</b> ได้ ตาม Q324</p>
       <p><b>เพราะ:</b> Postman ไม่มีทางให้ดึงโค้ดออกเป็นไฟล์หรือผ่านลิงก์ในเอกสาร อีกทางคือต่อบัญชี Postman ซึ่งขัดกับที่พิราบไม่ใช้บัญชี</p>
     </article>
-  </div>
-  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
-  <ul>
-    <li>ตัวอย่างคำตอบอยู่ใน Mock ที่เดียว ไม่อยู่ใต้ Request แบบ Postman กับ Bruno ใช่ไหม: ไม่ใช่ ให้รองรับตัวอย่างที่บันทึกไว้ด้วย จึงเก็บไว้กับ Request ตาม Q321 และ Q322 <span class="who">ผู้ใช้</span></li>
-  </ul>
-  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
+      <h3>ร่างหน้าจอ Mock ใช้แบบนี้ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้</p>
+      <p><b>เพราะ:</b> กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>มีการส่งต่อไป server จริงในช่วงนี้ไหม</h3>
+      <p><b>เลือกไว้:</b> มี เป็นค่าที่ต้องเปิดเอง ตาม Q311</p>
+      <p><b>เพราะ:</b> เป็นสิ่งแรกที่ผู้ใช้ Bruno ขอในกระทู้รับความเห็น และเป็นงานย่อยแยก ตัดออกได้โดยไม่กระทบส่วนอื่น</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>รุ่นแรกจำลองเฉพาะ HTTP กับ GraphQL และไม่มี script พอไหม</h3>
+      <p><b>เลือกไว้:</b> พอ ตาม Q304</p>
+      <p><b>เพราะ:</b> WebSocket, SSE, gRPC และ Kafka เพิ่มงานอีกมาก ส่วน script ใน Mock ทำให้ต้องถามเรื่องความเชื่อถือทุกครั้งที่เปิดไฟล์ของคนอื่น</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>ทำ Mock ก่อน Flows และเลื่อนเลขรุ่นของช่วงที่เหลือหนึ่งขั้นใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ตาม Q305: Mock 0.4.0, Flows 0.5.0, Load test 0.6.0, MCP 0.7.0</p>
+      <p><b>เพราะ:</b> คุณบอกให้ทำหลังช่วง 3 จึงถือว่าทำก่อนช่วง 4 และต้องแทนการจับคู่เลขรุ่นใน Q50 ที่คุณเคยยืนยัน</p>
+    </article>
+  <article class="ask" data-ask="settled">
+      <h3>Mock server เป็นรูปแบบไฟล์ของพิราบเอง และแปลงเข้าออกกับ Bruno แบบนี้ใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ตาม Q301</p>
+      <p><b>เพราะ:</b> คุณเปิดไว้ทั้งสองทาง ใช้ไฟล์ของ Bruno ตรงๆ แล้วเปิดสลับกับ Bruno ได้ แต่ต้องตามรูปแบบที่ยังเป็น Beta และเก็บความสามารถส่วนที่เกินจาก Bruno ไม่ได้</p>
+    </article>
   <article class="ask" data-ask="settled">
       <h3>ตัวอย่างคำตอบอยู่ใน Mock ที่เดียว ไม่อยู่ใต้ Request แบบ Postman กับ Bruno ใช่ไหม</h3>
       <p><b>เลือกไว้:</b> ใช่ ตาม Q303 แต่คุณตอบว่าให้รองรับตัวอย่างที่บันทึกไว้ด้วย จึงเปลี่ยนเป็นเก็บไว้กับ Request ตาม Q321 และ Q322</p>
@@ -524,6 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> สามทาง และใช้ตัวอ่านไฟล์ของช่วง 3 ซ้ำ</p>
       <p class="answer"><b>เลือก</b> ว่างเปล่า, จากไฟล์ และจาก Collection · จากไฟล์: OpenAPI 3.0, 3.1, 3.2 และ Swagger 2.0, ไฟล์ mock ของ Bruno, ตัวอย่างคำตอบใน Collection ของ Postman กับ Bruno และ HAR · จาก Collection: เลือก request แบบ HTTP กับ GraphQL แล้วใช้คำตอบล่าสุดใน History ถ้าไม่มีได้ <code>{}</code> พร้อมป้ายว่ายังไม่มีคำตอบ · เพิ่มคำตอบที่เพิ่งได้ในหน้า Request ได้ทีละรายการ <span class="who">Claude</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code> <code>packages/ui</code></p>
+      <p class="replaced">ประเภทที่เลือกจาก Collection ได้ถูกแทนด้วย <a href="#q349">Q349</a> และตัวเลือกที่เริ่มต้นถูกแทนด้วย <a href="#q351">Q351</a></p>
     </div>
     <div class="q" id="q303">
       <p><b>Q303</b> · ตัวอย่างคำตอบเก็บใน Request ด้วยไหม</p>
@@ -537,6 +472,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="advice"><b>แนะนำ</b> HTTP ก่อน</p>
       <p class="answer"><b>เลือก</b> HTTP และ GraphQL ซึ่งเป็น HTTP อยู่แล้ว โดยตั้งเงื่อนไขที่ <code>operationName</code> ใน body ได้ · SSE, WebSocket, gRPC และ Kafka ไว้รุ่นถัดไป · ไม่มี script ใน Mock และไม่มีการเก็บข้อมูลข้ามคำขอ นอกจากการนับครั้งที่เรียก <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/mock</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q346">Q346</a></p>
     </div>
     <div class="q" id="q305">
       <p><b>Q305</b> · phase นี้อยู่ตรงไหน และเลขรุ่นเป็นเท่าไร</p>
@@ -817,13 +753,59 @@ document.addEventListener('DOMContentLoaded', () => {
       <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail</code></p>
     </div>
   </div>
+  <div class="round">
+    <h3>รอบ 89 · SSE, WebSocket และการสร้าง Mock ที่ผู้ใช้ตอบ</h3>
+    <div class="q" id="q346">
+      <p><b>Q346</b> · Mock รุ่นแรกจำลองประเภทไหนได้บ้าง</p>
+      <p class="advice"><b>แนะนำ</b> HTTP กับ GraphQL</p>
+      <p class="answer"><b>เลือก</b> HTTP, GraphQL, SSE และ WebSocket · gRPC กับ Kafka ไว้รุ่นถัดไป · ไม่มี script ใน Mock และไม่มีการเก็บข้อมูลข้ามคำขอ นอกจากการนับครั้งที่เรียก <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/mock</code> <code>packages/mock</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/mock.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q304">Q304</a></p>
+    </div>
+    <div class="q" id="q347">
+      <p><b>Q347</b> · Mock ส่ง SSE อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> เป็นชนิดหนึ่งของ body</p>
+      <p class="answer"><b>เลือก</b> SSE เป็นชนิดของ body ในคำตอบ เส้นทางเดียวจึงมีทั้งคำตอบ 401 แบบ JSON และคำตอบ 200 แบบ SSE ได้ โดยใช้เงื่อนไขชุดเดิม · คำตอบเป็นรายการ event แต่ละตัวมีชื่อ, id, เนื้อหา และเวลาหลังจาก event ก่อนหน้าไม่เกิน 60 วินาที · หลัง event สุดท้ายเลือกได้ว่าปิด, เปิดค้างไว้ หรือวนซ้ำ · ใส่ค่าจากคำขอในเนื้อหาได้ตาม Q332 · เปิดค้างไว้แล้วส่งบรรทัดคอมเมนต์ทุก 15 วินาทีเพื่อรู้ว่า client ยังอยู่ · client ที่ต่อใหม่พร้อม last-event-id ได้รายการตั้งแต่ต้น เว้นแต่ผู้ใช้ตั้งเงื่อนไขจาก header นั้น · JSON Lines ส่งเป็น body ข้อความก้อนเดียว ไม่ทยอย <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/mock</code> <code>packages/mock</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q348">
+      <p><b>Q348</b> · Mock ตอบ WebSocket อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> กติกาตามข้อความที่เข้ามา</p>
+      <p class="answer"><b>เลือก</b> WebSocket เป็นเส้นทางของตัวเองที่ path เดียวกับ GET ได้ คำขอที่ขอเปิด WebSocket มาที่เส้นทางนี้ · มีสี่ส่วน: ข้อความเมื่อเชื่อมต่อ, กติกาตอบที่ตรวจจากบนลงล่าง, คำตอบเมื่อไม่ตรงข้อไหนซึ่งเว้นว่างได้ และข้อความที่ส่งเองทุกช่วงเวลา · กติกาดูค่าใน JSON, ข้อความทั้งก้อน หรือลำดับข้อความ ด้วยตัวเทียบชุดเดียวกับ Q308 แล้วส่งหนึ่งหรือหลายข้อความ หรือปิดการเชื่อมต่อพร้อมรหัสกับเหตุผล · ใส่ค่าจากข้อความได้ด้วย {{$message.body.sku}} และจากคำขอแรกด้วย {{$request...}} · ส่งได้เฉพาะข้อความ ข้อความแบบ binary ที่เข้ามาแสดงแค่ขนาดและไม่ตรงกติกาใด · รับ subprotocol ตัวแรกที่ client ขอและมีในรายการของเส้นทาง <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/mock</code> <code>packages/mock</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q349">
+      <p><b>Q349</b> · SSE กับ WebSocket ของ Mock มาจากไหน และออกเป็น Bruno ได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> จากเอกสารและจาก tab ที่เปิดอยู่</p>
+      <p class="answer"><b>เลือก</b> จาก OpenAPI: SSE จาก text/event-stream กับ schema ของ event และ WebSocket จาก x-autodoc-websocket ของ axum-autodoc ได้ข้อความตัวอย่างจาก schema · จาก Collection: ใช้ event หรือข้อความของครั้งล่าสุดที่ยังอยู่ใน tab เพราะ Q165 ไม่เก็บข้อความลง History ถ้าไม่มีได้เส้นทางว่างพร้อมป้ายว่ายังไม่มีข้อความ · กดเพิ่ม event ที่เพิ่งได้เข้า Mock ได้จากหน้า Request พร้อมเวลาจริงระหว่าง event · request แบบ gRPC กับ Kafka เห็นในหน้าสร้างแต่เลือกไม่ได้ พร้อมเหตุผล · ออกเป็น Bruno: SSE เป็นข้อความก้อนเดียวไม่มีเวลา ส่วน WebSocket ไม่ได้ใส่ ทั้งสองอย่างขึ้นในรายงาน · แท็บ Examples ตาม Q322 ยังมีเฉพาะ HTTP กับ GraphQL <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application/mock</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q350">
+      <p><b>Q350</b> · การเชื่อมต่อที่เปิดค้างมีกติกา เพดาน และการส่งต่ออย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ใช้กติกาเว็บเดิม และปิดเมื่อหยุด Mock</p>
+      <p class="answer"><b>เลือก</b> เบราว์เซอร์ไม่ใช้ CORS กับ WebSocket จึงตรวจ Origin กับ Sec-Fetch-Site ตอนเปิดตาม Q313, Q330 และ Q340 เว็บที่ไม่อนุญาตได้ 403 และไม่ได้เชื่อมต่อ · นับรวมใน 256 การเชื่อมต่อ, event ไม่เกิน 500 ตัวต่อคำตอบ, หนึ่ง event หรือข้อความไม่เกิน 1 MB event ที่เกินบันทึกไม่ได้ ถ้าค่าจากคำขอทำให้เกินตอนส่ง ให้ปิดการเชื่อมต่อ ส่วน WebSocket ปิดด้วย 1009 · เวลาปิดการเชื่อมต่อว่างของ Q334 ไม่ใช้กับสองแบบนี้: SSE ส่งคอมเมนต์ทุก 15 วินาทีตาม Q347 ส่วน WebSocket ส่ง ping ทุก 30 วินาที · หยุด Mock, สลับ branch ที่ไม่มี Mock นี้ หรือปิดแอป แล้วปิดทุกการเชื่อมต่อ WebSocket ได้รหัส 1001 · แก้ขณะเปิด: กติกาใหม่ของ WebSocket ใช้กับข้อความถัดไป ส่วนรายการ event ใหม่ใช้กับการเชื่อมต่อถัดไป · หน้าคำขอที่เข้ามาแสดงการเชื่อมต่อเป็นหนึ่งแถว เก็บ 200 ข้อความล่าสุดในหน่วยความจำ ค่าลับเป็น *** และมีปุ่มตัดการเชื่อมต่อ · ส่งต่อตาม Q311: SSE ผ่านทีละส่วนตามที่ได้มา ส่วน WebSocket เป็นท่อสองทาง เวลา 30 วินาทีของ 504 นับถึง header แรกเท่านั้น <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code> <code>packages/net</code> <code>packages/application/mock</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q351">
+      <p><b>Q351</b> · หน้าสร้าง Mock เริ่มที่ตัวเลือกไหน</p>
+      <p class="advice"><b>แนะนำ</b> Collection ถ้ามี</p>
+      <p class="answer"><b>เลือก</b> เริ่มที่ Collection เมื่อ workspace มี Collection อยู่แล้ว ถ้าไม่มีเริ่มที่เริ่มเปล่า แทนการเริ่มที่ไฟล์ · Collection ที่เพิ่งสร้างในพิราบใช้ได้เลยโดยไม่ต้องเคยส่ง request · ให้ติ๊กเลือก request และบอกว่าแต่ละตัวได้คำตอบจากไหน · ส่วนที่เหลือของ Q302 ยังใช้ <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/mock.html</code></p>
+    </div>
+    <div class="q" id="q352">
+      <p><b>Q352</b> · ใช้ library ใดเปิด WebSocket ฝั่งรับ</p>
+      <p class="advice"><b>แนะนำ</b> ตัวเดียวกับฝั่งส่ง</p>
+      <p class="answer"><b>เลือก</b> ใช้ coder/websocket (เสนอ) ตัวเดียวกับที่ช่วง 3 ใช้ส่ง เพราะมีทั้งสองฝั่ง และเปิดจากตัวรับ HTTP ของ Q320 ได้ จึงไม่เพิ่ม library ใหม่ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code></p>
+    </div>
+  </div>
   <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
   <ul>
     <li>Bruno มี Mock Server แบบ Beta ตั้งแต่รุ่น 4.1.0 ใช้ไฟล์ <code>mocks/*.yml</code> และรันจาก CLI ไม่ได้ · เอกสารเว็บแสดงรูปแบบเก่า แต่โค้ดเขียน <code>mockserver: 2.0.0</code> ที่มี <code>info</code>, <code>config</code>, <code>routes</code>, <code>match</code> · ที่มา: docs.usebruno.com/mock-servers, <code>packages/bruno-filestore/src/formats/yml/mock-server</code> ใน github.com/usebruno/bruno อ่านเมื่อ 2027-01-02 (MIT)</li>
     <li>ตัวเลือกคำตอบของ Bruno ตรวจตัวที่มีเงื่อนไขก่อน แล้วใช้ตัวแรกที่ไม่มีเงื่อนไข และส่ง CORS <code>*</code> ให้ทุกเว็บ · ที่มา: <code>mock-rule-matcher.js</code> กับ <code>mock-server.js</code> ของ Bruno</li>
     <li>ผู้ใช้ Bruno ขอ: ส่งต่อคำขอที่ไม่ตรง, รันจาก CLI, ใส่ค่าจากคำขอในคำตอบ และดู body ของคำขอที่เข้ามา · ที่มา: github.com/usebruno/bruno/discussions/9014</li>
     <li>Postman มีสองแบบ: Mock server บน cloud ที่ตอบจากตัวอย่างใน Collection ด้วยการให้คะแนน และ mock ที่เขียนด้วย JavaScript ซึ่งรันในเครื่องได้ · ที่มา: learning.postman.com/docs/design-apis/mock-apis (v12) อ่านเมื่อ 2027-01-02</li>
-    <li>ร่างหน้า import ของช่วง 3 (<code>drafts/import.html</code>) ยังไม่มีในโฟลเดอร์ drafts ตอนวาดต้องไม่บอกว่าพิราบไม่มี mock server หรือไม่มีที่เก็บตัวอย่างคำตอบ</li>
+    <li>ร่างหน้า import ของช่วง 3 (<code>drafts/import.html</code>) บอกว่า Mock, ตัวอย่างคำตอบ และโค้ด package ของทีมจะมีใน 0.4.0 ช่วงนี้ต้องเอาสามข้อความนั้นออก</li>
     <li>บน macOS เปิดฟังที่ 127.0.0.1 สำเร็จได้ทั้งที่โปรแกรมอื่นฟังทุกที่อยู่ของ port เดียวกัน จึงต้องลองต่อก่อนเปิดด้วย · ที่มา: หมายเหตุใน <code>mock-server.js</code> ของ Bruno ยังไม่ได้ลองเองในเครื่องนี้</li>
     <li>เลขคำถามเริ่มที่ Q301 เพื่อไม่ชนกับช่วง 3 ที่ใช้ถึง Q195</li>
     <li>package ของทีม Postman เป็น JavaScript ไฟล์เดียวที่ส่งค่าออกด้วย <code>module.exports</code> และเรียกด้วย <code>@team-domain/package-name</code> หน้าเอกสารไม่มีวิธี export · ที่มา: learning.postman.com/docs/tests-and-scripts/write-scripts/packages/package-library อ่านเมื่อ 2027-01-02</li>
@@ -837,7 +819,7 @@ document.addEventListener('DOMContentLoaded', () => {
   <p>Mock ตอบจากไฟล์ใน workspace เท่านั้น การเลือกคำตอบเป็นกติกาล้วนที่ไม่แตะเครือข่าย จึงบอกเหตุผลของทุกคำตอบได้ และใช้กติกาเดียวกับ Bruno</p>
   <p><a href="../diagrams/mock-answer/mock-answer.html"><img src="../diagrams/mock-answer/mock-answer.svg" alt="ผังการตอบคำขอ: Mock ตรวจผู้เรียก หาเส้นทาง เลือกคำตอบ ใส่ค่า แล้วตอบ เว็บที่ไม่อนุญาตได้ 403 คำขอที่ไม่มีเส้นทางได้ 404 หรือส่งต่อไป server จริงถ้าผู้ใช้เปิดไว้"></a></p>
   <figure class="draft">
-    <figcaption><a href="../drafts/mock.html">Mock Server, ตัวอย่างคำตอบ และหน้า import</a> <span class="badge">รอคุณดู</span></figcaption>
+    <figcaption><a href="../drafts/mock.html">Mock Server, ตัวอย่างคำตอบ และหน้า import</a> <span class="badge">โครงผ่านแล้ว หน้าที่เพิ่มรอคุณดู</span></figcaption>
     <div class="screen"><iframe src="../drafts/mock.html" title="Mock Server ทุกสถานะ" loading="lazy" sandbox="allow-scripts"></iframe></div>
   </figure>
   <h3>พิราบเทียบกับ Bruno และ Postman</h3>
@@ -848,6 +830,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr><td>เลือกคำตอบ</td><td>เงื่อนไข แล้วตัวหลัก</td><td>ให้คะแนนความใกล้เคียง หรือโค้ด</td><td>เงื่อนไข แล้วตัวหลัก</td></tr>
       <tr><td>บอกเหตุผล</td><td>มี</td><td>ไม่พบในเอกสารที่อ่าน</td><td>มี พร้อม header และ body ที่ได้รับ</td></tr>
       <tr><td>คำขอที่ไม่มีเส้นทาง</td><td>404</td><td>ข้อผิดพลาด</td><td>404 หรือส่งต่อไป server จริง</td></tr>
+      <tr><td>SSE กับ WebSocket</td><td>ไม่พบในเอกสารที่อ่าน</td><td>ไม่พบในเอกสารที่อ่าน</td><td>มี</td></tr>
       <tr><td>เว็บที่เรียกได้</td><td>ทุกเว็บ</td><td>ตั้งค่าได้ในแบบ JavaScript</td><td>localhost และเว็บที่ผู้ใช้เพิ่ม</td></tr>
     </tbody>
   </table>
@@ -895,13 +878,13 @@ document.addEventListener('DOMContentLoaded', () => {
   <table>
     <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>ชนิดและกติกาใน domain: เส้นทาง, คำตอบ, เงื่อนไข, การเลือกคำตอบพร้อมเหตุผล, การใส่ค่าจากคำขอ, ตัวอย่าง (Example) ของ Request และเมนู Mock ของ History ตาม Q304, Q306 ถึง Q310, Q322, Q332, Q333 กับ Q335 เป็นฟังก์ชันล้วน ไม่แตะเครือข่ายหรือไฟล์</td><td>ช่วง 3</td><td><code>packages/domain/mock, packages/domain/request, packages/domain, e2e</code></td><td>go test ./packages/domain/... -run TestMockMatch และ go test ./e2e/... -run TestLayers ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>1</td><td>ชนิดและกติกาใน domain: เส้นทาง, คำตอบ, เงื่อนไข, การเลือกคำตอบพร้อมเหตุผล, การใส่ค่าจากคำขอ, ตัวอย่าง (Example) ของ Request และเมนู Mock ของ History รายการ event ของ SSE และกติกาตอบข้อความของ WebSocket ตาม Q346 ถึง Q348, Q306 ถึง Q310, Q322, Q332, Q333 กับ Q335 เป็นฟังก์ชันล้วน ไม่แตะเครือข่ายหรือไฟล์</td><td>ช่วง 3</td><td><code>packages/domain/mock, packages/domain/request, packages/domain, e2e</code></td><td>go test ./packages/domain/... -run TestMockMatch และ go test ./e2e/... -run TestLayers ผ่าน</td><td><span class="badge">todo</span></td></tr>
       <tr><td>2</td><td>ไฟล์ใน workspace: mocks/, ไฟล์ตัวอย่างข้าง request และ packages/ ของทีม พร้อมร่าง, การสลับ branch, การย้ายกับลบตาม request, ตัวตรวจค่าลับ, การยอมต่อเครื่อง และ History ตาม Q314, Q316, Q317, Q322, Q324, Q328, Q329 และ Q333</td><td>1</td><td><code>packages/store, packages/domain, packages/application, packages/application/session, packages/application/ports</code></td><td>go test ./packages/store/... -run 'TestMocks|TestExamples' ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>3</td><td>ตัวเปิด port: package mock ที่เปิด port ของเครื่อง กับ port ของชั้น application สำหรับเริ่ม หยุด และเปลี่ยนเส้นทางขณะเปิด, ตรวจ Host กับเว็บ, CORS, เพดาน, หน่วงเวลา, ตัดการเชื่อมต่อ และรายการคำขอ ตาม Q312, Q313, Q315, Q320, Q330, Q331 และ Q334 แล้วต่อเข้าโปรแกรมจริง · ตรวจตอนเริ่มงานว่า <code>net/http</code> (เสนอ) ให้ status ตาม Q341 ได้ครบเองแค่ไหน โดยเฉพาะ 431 และ 503 ตอนเกินจำนวนการเชื่อมต่อ</td><td>1, 2</td><td><code>packages/mock, packages/application/mock, packages/application/ports, packages/pirap, packages/README.md, e2e</code></td><td>go test ./packages/mock/... และ go test ./e2e/... -run 'TestMockHostile|TestMockLifecycle|TestLayers|TestFolders' ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>4</td><td>ตัวแปลงไฟล์: Mock ของ Bruno v1 กับ v2 เข้า และ v2 ออก, ตัวอย่างของ Postman, Bruno และ OpenAPI เข้าและออก, HAR, เส้นทางจาก OpenAPI กับ Swagger 2.0, mock แบบ JavaScript ของ Postman และชื่อ package ที่ขาด ตาม Q301, Q302, Q323 และ Q325</td><td>1</td><td><code>packages/codec, tasks/verify-exports.sh</code></td><td>go test ./packages/codec/... -run 'TestMockFiles|TestExamples' ผ่าน กับไฟล์จริงจาก Bruno 4.4 และ Postman 12</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>5</td><td>งานในชั้น application ที่ใช้หลายแหล่งพร้อมกัน: สร้าง Mock จาก Collection โดยใช้ตัวอย่างก่อน History, ป้ายตัวอย่างเปลี่ยนพร้อมความต่าง, อ่านเอกสาร OpenAPI ใหม่โดยไม่ทับงานผู้ใช้, เลิกทำ import และ package ของทีมที่ <code>pm.require("@team/name")</code> อ่านจาก workspace พร้อมการเชื่อถือด้วย hash ทีละตัว แม้ package เรียกกันเอง ตาม Q302, Q319, Q323, Q324 และ Q335</td><td>2, 3, 4</td><td><code>packages/application/mock, packages/application/session, packages/application/ports, packages/script, packages/domain, e2e</code></td><td>go test ./packages/application/... ./packages/script/... ./e2e/... -run 'TestMockSources|TestTeamPackages|TestMockServer|TestImportAllIn|TestSecretLeak' ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>6</td><td>ส่งต่อไป server จริงและเก็บคำตอบจริงมาเป็นคำตอบจำลอง ตาม Q311, Q329 และ Q331 · ต้องตรวจว่าตัวรับและตัวส่ง HTTP ของ Go รักษาลำดับ ตัวพิมพ์ของชื่อ header และไม่เติม header เองได้แค่ไหน ตามที่ T8 ต้องการ · ถ้าตัดออก ให้ตัดช่องส่งต่อในงาน 7, การทดสอบ T8 และสถานะ set กับ consent ของร่างด้วย</td><td>5</td><td><code>packages/mock, packages/net, packages/application/mock, e2e</code></td><td>go test ./e2e/... -run TestMockForward ผ่าน</td><td><span class="badge">todo</span></td></tr>
-      <tr><td>7</td><td>หน้าจอ: เมนู Mock Server กับจุดที่ไอคอน, รายการ, เส้นทาง, คำตอบ, คำขอที่เข้ามา, ตั้งค่า, คำถามก่อนส่งต่อ, อ่านเอกสารใหม่, แท็บ Examples กับความต่าง, เพิ่มเข้า Mock, หน้า import ที่รับทั้งสามอย่าง, หน้า package ของทีม, แท็บ Mock ของ History, คีย์ลัด, ⌘K, ย้ายปุ่มภาษาลงแถบล่างตาม Q337 ย้าย MCP ลงกลุ่มล่างตาม Q343 และสองภาษา เริ่มจากวาดร่าง import ถ้ายังไม่มี และแก้ร่าง request, devtools, settings และ history ให้ตรงกับร่าง mock</td><td>5, 6</td><td><code>packages/ui, packages/icons, packages/text, packages/domain, drafts/</code></td><td>bun run --filter @pirap/ui test mock ผ่าน และทุกสถานะตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>ตัวเปิด port: package mock ที่เปิด port ของเครื่อง กับ port ของชั้น application สำหรับเริ่ม หยุด และเปลี่ยนเส้นทางขณะเปิด, ตรวจ Host กับเว็บ, CORS, เพดาน, หน่วงเวลา, ตัดการเชื่อมต่อ, ส่ง SSE ตามเวลา, รับ WebSocket ด้วย coder/websocket (เสนอ), ปิดการเชื่อมต่อที่ค้างเมื่อหยุด และรายการคำขอ ตาม Q312, Q313, Q315, Q320, Q330, Q331, Q334, Q347, Q348, Q350 และ Q352 แล้วต่อเข้าโปรแกรมจริง · ตรวจตอนเริ่มงานว่า <code>net/http</code> (เสนอ) ให้ status ตาม Q341 ได้ครบเองแค่ไหน โดยเฉพาะ 431 และ 503 ตอนเกินจำนวนการเชื่อมต่อ</td><td>1, 2</td><td><code>packages/mock, packages/application/mock, packages/application/ports, packages/pirap, packages/README.md, e2e</code></td><td>go test ./packages/mock/... และ go test ./e2e/... -run 'TestMockHostile|TestMockLifecycle|TestLayers|TestFolders' ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>ตัวแปลงไฟล์: Mock ของ Bruno v1 กับ v2 เข้า และ v2 ออก, ตัวอย่างของ Postman, Bruno และ OpenAPI เข้าและออก, HAR, เส้นทางจาก OpenAPI กับ Swagger 2.0, SSE กับ WebSocket จากเอกสารของ axum-autodoc, mock แบบ JavaScript ของ Postman และชื่อ package ที่ขาด ตาม Q301, Q302, Q323, Q325 และ Q349</td><td>1</td><td><code>packages/codec, tasks/verify-exports.sh</code></td><td>go test ./packages/codec/... -run 'TestMockFiles|TestExamples' ผ่าน กับไฟล์จริงจาก Bruno 4.4 และ Postman 12</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>งานในชั้น application ที่ใช้หลายแหล่งพร้อมกัน: สร้าง Mock จาก Collection โดยใช้ตัวอย่างก่อน History และใช้ event หรือข้อความจาก tab ที่เปิดอยู่ตาม Q349, ป้ายตัวอย่างเปลี่ยนพร้อมความต่าง, อ่านเอกสาร OpenAPI ใหม่โดยไม่ทับงานผู้ใช้, เลิกทำ import และ package ของทีมที่ <code>pm.require("@team/name")</code> อ่านจาก workspace พร้อมการเชื่อถือด้วย hash ทีละตัว แม้ package เรียกกันเอง ตาม Q302, Q319, Q323, Q324 และ Q335</td><td>2, 3, 4</td><td><code>packages/application/mock, packages/application/session, packages/application/ports, packages/script, packages/domain, e2e</code></td><td>go test ./packages/application/... ./packages/script/... ./e2e/... -run 'TestMockSources|TestTeamPackages|TestMockServer|TestImportAllIn|TestSecretLeak' ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>ส่งต่อไป server จริงและเก็บคำตอบจริงมาเป็นคำตอบจำลอง รวม SSE ที่ผ่านทีละส่วนกับ WebSocket ที่เป็นท่อสองทาง ตาม Q311, Q329, Q331 และ Q350 · ต้องตรวจว่าตัวรับและตัวส่ง HTTP ของ Go รักษาลำดับ ตัวพิมพ์ของชื่อ header และไม่เติม header เองได้แค่ไหน ตามที่ T8 ต้องการ</td><td>5</td><td><code>packages/mock, packages/net, packages/application/mock, e2e</code></td><td>go test ./e2e/... -run 'TestMockForward|TestMockStreams' ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>หน้าจอ: เมนู Mock Server กับจุดที่ไอคอน, รายการ, สร้างจาก Collection กับเริ่มเปล่าตาม Q351, เส้นทาง, คำตอบ, event ของ SSE, กติกาของ WebSocket, คำขอที่เข้ามา, การเชื่อมต่อที่เปิดอยู่, ตั้งค่า, คำถามก่อนส่งต่อ, อ่านเอกสารใหม่, แท็บ Examples กับความต่าง, เพิ่มเข้า Mock, หน้า import ที่รับทั้งสามอย่าง, หน้า package ของทีม, แท็บ Mock ของ History, คีย์ลัด, ⌘K, ย้ายปุ่มภาษาลงแถบล่างตาม Q337 ย้าย MCP ลงกลุ่มล่างตาม Q343 และสองภาษา เริ่มจากแก้ร่าง import กับ request, devtools, settings และ history ให้ตรงกับร่าง mock</td><td>5, 6</td><td><code>packages/ui, packages/icons, packages/text, packages/domain, drafts/</code></td><td>bun run --filter @pirap/ui test mock ผ่าน และทุกสถานะตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
       <tr><td>8</td><td>ออกรุ่น 0.4.0: เลขรุ่น, CHANGELOG, ตัวติดตั้งของสามระบบ และแถวใหม่ใน perf · กลับมาอัปเดตเว็บเอกสารตาม Q475: mock-servers.md และทุกหน้าที่พูดถึงเรื่องนี้ รวม แท็บ Examples ในหน้า requests.md และ package ของทีมใน scripts.md · เทียบทุกประโยค ตาราง ตัวเลข ชื่อปุ่ม และคีย์ลัดกับแอปที่สร้างจริง แล้วแก้ให้ตรง, เอา planned กับข้อความว่ายังไม่ออกรุ่นออก, เปลี่ยนภาพร่างเป็นภาพจากแอปด้วย tasks/doc-shots.sh</td><td>7</td><td><code>build/config.yml, CHANGELOG.md, tasks/doc-shots.sh, tasks/perf-budgets.json, e2e/examples/perf, docs/guide/mock-servers.md, docs/guide/requests.md, docs/guide/scripts.md, docs/guide/import-export.md, docs/guide/status.md, docs/guide/versions.md, docs/guide/why.md, docs/guide/keyboard.md, docs/guide/settings.md, docs/guide/history.md, docs/guide/glossary.md, docs/guide/architecture.md, docs/guide/workspace.md, docs/index.md, README.md, README.th.md</code></td><td>./tasks/release-check.sh 0.4.0 และ ./tasks/check.sh docs ผ่าน, T13 ผ่าน</td><td><span class="badge">todo</span></td></tr>
     </tbody>
   </table>
@@ -910,7 +893,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 <section id="tests">
   <h2 id="tests-title">การทดสอบ</h2>
-  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/13</b></p>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/14</b></p>
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
   <table>
     <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
@@ -919,15 +902,16 @@ document.addEventListener('DOMContentLoaded', () => {
       <tr data-gate="T2" data-status="todo"><td>T2</td><td>เลือกคำตอบถูกตัว และตรงกับ Bruno</td><td>unit</td><td><code>go test ./packages/domain/... -run TestMockMatch</code> กับชุดกรณีที่รันผ่านตัวเลือกของ Bruno 4.4 แล้วบันทึกผลไว้ และกรณีของพิราบเอง: ครั้งที่เรียก, header ของ Postman, ค่าที่หายไป และ JSON ที่อ่านไม่ได้</td><td>ผลตรงกันทุกกรณีที่ Bruno รองรับ และเหตุผลบอกข้อที่ไม่ตรงพร้อมค่าที่ได้จริง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T3" data-status="todo"><td>T3</td><td>ไฟล์เข้าออกได้ และไม่มีอะไรหายเงียบ</td><td>integration</td><td><code>go test ./packages/codec/... -run 'TestMockFiles|TestExamples'</code> แล้ว <code>./tasks/verify-exports.sh mock</code> ให้ @usebruno/filestore แบบล็อกรุ่นเปิดไฟล์ที่ export</td><td>Bruno เปิดได้ เข้าแล้วออกได้ค่าเดิม และทุกส่วนที่ต่างอยู่ในรายงาน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T4" data-status="todo"><td>T4</td><td>สามรายการที่เคยนำเข้าไม่ได้ ใช้ได้จริง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestImportAllIn</code> นำเข้าไฟล์ Postman ที่มีตัวอย่าง 12 รายการใน 7 request ซึ่งบางรายการเป็น /orders/{{id}} และ script ที่เรียก <code>@shop/helpers</code> วางโค้ด package สร้าง Mock จากตัวอย่าง ส่ง request ไปที่ Mock แก้ตัวอย่างหนึ่งรายการ ลบ request นอกแอปหนึ่งรายการ แก้เอกสาร OpenAPI แล้วอ่านใหม่ จากนั้นเลิกทำ import</td><td>ตัวอย่างอยู่ครบใต้ request ของมัน, Mock ตอบครบ 12 คำตอบด้วยเงื่อนไขหรือชื่อ, ไม่มีเงื่อนไขใดมี {{, script ที่ใช้ package ผ่านหลังผู้ใช้เชื่อถือและไม่รันก่อนหน้านั้น, ตัวอย่างที่แก้ขึ้นป้ายพร้อมความต่าง, ตัวอย่างที่ไม่มีเจ้าของถูกบอกและไม่หาย, การอ่านเอกสารใหม่ไม่ทับคำตอบที่ผู้ใช้แก้ และเลิกทำแล้วถามก่อนเอาส่วนที่แก้ต่อออก ที่เหลือไม่มี Mock, ตัวอย่าง หรือ package ค้าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T5" data-status="todo"><td>T5</td><td>เว็บอื่นและเครื่องอื่นเรียก Mock ไม่ได้ และคำขออันตรายไม่ทำให้ค้าง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestMockHostile</code>: Origin แปลกปลอมและ null, คำขอที่มี <code>Sec-Fetch-Site: cross-site</code> แต่ไม่มี Origin, เว็บที่เพิ่มมากับไฟล์จาก git, Host แปลกปลอม, Host เป็น 10.0.2.2 กับ host.docker.internal, ที่อยู่ของเครื่องใน LAN, body 11 MB, header และ body ที่ส่งไม่จบ, 300 การเชื่อมต่อ, regex ที่ยาวมาก, ค่าจากคำขอที่มีขึ้นบรรทัดใหม่, เครื่องหมายคำพูด, แท็ก HTML กับ XML, <code>1,"admin":true</code> ในช่องที่ไม่มีเครื่องหมายคำพูด และค่าที่มี <code>{{$guid}}</code></td><td>เว็บอื่นได้ 403 และไม่ได้เนื้อคำตอบ, cross-site ที่ไม่มี Origin ได้ 403 แม้เว็บอยู่ในรายชื่อ, เว็บจากไฟล์ได้ 403 จนผู้ใช้ยอม, หน้าเว็บจาก localhost:5173 อ่านคำตอบได้และคำขอ OPTIONS ก่อนส่งผ่าน, สอง Host ของ emulator กับ Docker ใช้ได้, LAN ต่อไม่ติด, body 11 MB ได้ 413, การเชื่อมต่อที่ 257 ได้ 503, header ค้างจบใน 7 วินาทีและ body ค้างใน 32 วินาที, regex ที่ยาวเกินบันทึกไม่ได้และที่เหลือเทียบใน 50 ms, header ไม่ถูกแทรก, JSON มีช่องเท่าเดิม และไม่มีค่าใดถูกแทนสองรอบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>เว็บอื่นและเครื่องอื่นเรียก Mock ไม่ได้ และคำขออันตรายไม่ทำให้ค้าง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestMockHostile</code>: Origin แปลกปลอมและ null, คำขอที่มี <code>Sec-Fetch-Site: cross-site</code> แต่ไม่มี Origin, เว็บที่เพิ่มมากับไฟล์จาก git, Host แปลกปลอม, Host เป็น 10.0.2.2 กับ host.docker.internal, ที่อยู่ของเครื่องใน LAN, การเปิด WebSocket จากเว็บที่ไม่อนุญาต, body 11 MB, header และ body ที่ส่งไม่จบ, 300 การเชื่อมต่อ, regex ที่ยาวมาก, ค่าจากคำขอที่มีขึ้นบรรทัดใหม่, เครื่องหมายคำพูด, แท็ก HTML กับ XML, <code>1,"admin":true</code> ในช่องที่ไม่มีเครื่องหมายคำพูด และค่าที่มี <code>{{$guid}}</code></td><td>เว็บอื่นได้ 403 และไม่ได้เนื้อคำตอบ, cross-site ที่ไม่มี Origin ได้ 403 แม้เว็บอยู่ในรายชื่อ, เว็บจากไฟล์ได้ 403 จนผู้ใช้ยอม, หน้าเว็บจาก localhost:5173 อ่านคำตอบได้และคำขอ OPTIONS ก่อนส่งผ่าน, สอง Host ของ emulator กับ Docker ใช้ได้, LAN ต่อไม่ติด, body 11 MB ได้ 413, การเชื่อมต่อที่ 257 ได้ 503, header ค้างจบใน 7 วินาทีและ body ค้างใน 32 วินาที, regex ที่ยาวเกินบันทึกไม่ได้และที่เหลือเทียบใน 50 ms, header ไม่ถูกแทรก, JSON มีช่องเท่าเดิม และไม่มีค่าใดถูกแทนสองรอบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T6" data-status="todo"><td>T6</td><td>ค่าลับไม่หลุดผ่าน Mock, ตัวอย่าง หรือ package</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestSecretLeak</code> เพิ่มทาง: คำตอบจริงที่มี token กับ Set-Cookie, กดบันทึกคำตอบที่เพิ่งได้เป็นตัวอย่างจาก request ที่ใช้ตัวแปรลับใน URL, header และ body, ตัวอย่างจากไฟล์ import, โค้ด package, header ของคำขอที่เข้ามา แล้วค้นไฟล์ที่เข้า git, History, ร่าง, ไฟล์ export และรายการคำขอ</td><td>พบค่าลับเฉพาะใน *.secret และที่ซึ่งผู้ใช้เลือกเก็บตามเดิม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T7" data-status="todo"><td>T7</td><td>เริ่ม หยุด และสลับ branch แล้วไม่มีอะไรค้าง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestMockLifecycle</code>: port ที่โปรแกรมอื่นใช้ทั้งแบบ 127.0.0.1 และทุกที่อยู่, เปิด 10 Mock, แก้ขณะเปิด, สลับไป branch ที่ไม่มี Mock, merge ที่ทำให้เส้นทางซ้ำ, เปลี่ยน workspace, การเชื่อมต่อว่าง 30 วินาที, คำตอบที่หน่วง 60 วินาที, ปิดแอป และ kill ขณะมีคำขอที่หน่วงอยู่</td><td>port ว่างภายใน 1 วินาทีทุกกรณี, ไม่เริ่มเองเมื่อเปิดแอปใหม่, แก้แล้วคำขอถัดไปได้ของใหม่, เส้นทางซ้ำขึ้นเตือนและ Mock ยังตอบ, คำตอบที่หน่วง 60 วินาทีมาถึง และร่างไม่หาย</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ส่งต่อไป server จริงถูกต้องและปลอดภัย</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestMockForward</code>: body ใหญ่, redirect, server ที่ไม่ตอบ, ที่อยู่ที่วนกลับมา Mock เอง, Mock ก ไป ข แล้วกลับมา ก, ที่อยู่ส่งต่อที่เปลี่ยนเพราะสลับ branch, หน้าเว็บจาก localhost:5173 ที่อ่านคำตอบซึ่งส่งต่อ และเว็บที่ไม่อนุญาตทั้งที่มีและไม่มี Origin ถ้าผู้ใช้ตัดงาน 6 ออก ให้ตัดข้อนี้พร้อมกัน</td><td>ปลายทางได้คำขอเดิมทุก byte ยกเว้น Host, header ของการเชื่อมต่อ และ header กันวนตาม Q331, ไม่มีค่าลับของพิราบ, redirect ส่งกลับตามเดิม, server ที่ไม่ตอบได้ 504 ใน 31 วินาที, วนแล้วได้ 508, ที่อยู่ใหม่ไม่ได้รับคำขอใดจนผู้ใช้ยอม, หน้าเว็บอ่านคำตอบได้, คำขอขึ้นใน Network และเว็บที่ไม่อนุญาตไม่ถูกส่งต่อ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
-      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง</td><td>look</td><td><code>bun run --filter @pirap/ui test mock</code> แล้วเปิด Pirap Dev.app เทียบกับร่าง mock ทั้ง 20 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 และดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด</td><td>ไม่มีสถานะที่ขาด ข้อความไม่ล้น และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>เริ่ม หยุด และสลับ branch แล้วไม่มีอะไรค้าง</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestMockLifecycle</code>: port ที่โปรแกรมอื่นใช้ทั้งแบบ 127.0.0.1 และทุกที่อยู่, เปิด 10 Mock, แก้ขณะเปิด, สลับไป branch ที่ไม่มี Mock, merge ที่ทำให้เส้นทางซ้ำ, เปลี่ยน workspace, การเชื่อมต่อว่าง 30 วินาที, SSE กับ WebSocket ที่เปิดค้าง, คำตอบที่หน่วง 60 วินาที, ปิดแอป และ kill ขณะมีคำขอที่หน่วงอยู่</td><td>port ว่างภายใน 1 วินาทีทุกกรณี, ไม่เริ่มเองเมื่อเปิดแอปใหม่, แก้แล้วคำขอถัดไปได้ของใหม่, เส้นทางซ้ำขึ้นเตือนและ Mock ยังตอบ, คำตอบที่หน่วง 60 วินาทีมาถึง และร่างไม่หาย</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ส่งต่อไป server จริงถูกต้องและปลอดภัย</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestMockForward</code>: body ใหญ่, redirect, server ที่ไม่ตอบ, ที่อยู่ที่วนกลับมา Mock เอง, Mock ก ไป ข แล้วกลับมา ก, ที่อยู่ส่งต่อที่เปลี่ยนเพราะสลับ branch, หน้าเว็บจาก localhost:5173 ที่อ่านคำตอบซึ่งส่งต่อ และเว็บที่ไม่อนุญาตทั้งที่มีและไม่มี Origin</td><td>ปลายทางได้คำขอเดิมทุก byte ยกเว้น Host, header ของการเชื่อมต่อ และ header กันวนตาม Q331, ไม่มีค่าลับของพิราบ, redirect ส่งกลับตามเดิม, server ที่ไม่ตอบได้ 504 ใน 31 วินาที, วนแล้วได้ 508, ที่อยู่ใหม่ไม่ได้รับคำขอใดจนผู้ใช้ยอม, หน้าเว็บอ่านคำตอบได้, คำขอขึ้นใน Network และเว็บที่ไม่อนุญาตไม่ถูกส่งต่อ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง</td><td>look</td><td><code>bun run --filter @pirap/ui test mock</code> แล้วเปิด Pirap Dev.app เทียบกับร่าง mock ทั้ง 25 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 และดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด</td><td>ไม่มีสถานะที่ขาด ข้อความไม่ล้น และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T10" data-status="todo"><td>T10</td><td>เร็วพอ และไม่ทำให้แอปช้า</td><td>performance</td><td><code>./tasks/perf.sh</code> เพิ่มแถว: Mock 500 เส้นทางที่ 1,000 คำขอต่อวินาที ขณะเปิดหน้าคำขอที่เข้ามา, สร้าง Mock จาก OpenAPI 1,000 operation และเปิด Collection ที่มีตัวอย่าง 2,000 รายการ</td><td>ตอบ p95 ไม่เกิน 5 ms, เฟรมไม่เกิน 16.7 ms, หน่วยความจำของรายการคำขอไม่เกิน 150 MB ต่อ Mock และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T11" data-status="todo"><td>T11</td><td>ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, <code>hamcache:review</code> รวมด้านความปลอดภัย, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม แล้วเปิด workspace ของรุ่น 0.3.0 ที่มี request ชื่อ <code>X.examples</code> ด้วยรุ่นนี้ และเปิด workspace ใหม่ด้วยแอปรุ่น 0.3.0</td><td>exit 0, ไม่มีข้อค้างระดับกลางขึ้นไป, ไฟล์จากรุ่น 0.3.0 เปิดได้โดยไม่ถูกเขียนใหม่, <code>X.examples</code> ยังเป็น request, รุ่น 0.3.0 ไม่เห็นไฟล์ตัวอย่างเป็น request และไม่เขียนทับ และทุกจุดที่แก้ให้ผิดมี test ล้ม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T12" data-status="todo"><td>T12</td><td>รุ่น 0.4.0 ดาวน์โหลดแล้วเปิดได้ และ docs ใช้ภาพจริง</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.4.0</code> และ <code>./tasks/package.sh 0.4.0</code> บน runner ของแต่ละระบบ ตรวจชิปกับรุ่นต่ำสุดของทุกไฟล์ตาม Q940 และ Q941 แล้วติดตั้งจากไฟล์ของ workflow บน macOS ที่ไม่เคยมีพิราบ ส่วน Windows กับ Linux ให้ CI ติดตั้ง เปิด และถอนตาม Q953 และเทียบทุกจุดใน docs กับ README ที่คู่ชื่อเมนูกับเลขรุ่น ให้ตรงกับตารางรุ่นในแผนหลัก</td><td>คำสั่ง exit 0, แอปเปิดได้, ไม่มีหน้าใดบอกเลขรุ่นเก่า และไม่มีหน้าใดบอกว่าพิราบไม่รองรับสามเรื่องใน Q321</td><td class="gate-status"><b>todo</b></td><td></td></tr>
       <tr data-gate="T13" data-status="todo"><td>T13</td><td>เว็บเอกสารตรงกับแอปที่สร้างจริง ไม่ใช่กับแผน</td><td>look</td><td>! grep -rlE '^planned: 7$|&lt;Planned :phase="7"' docs/guide และ ./tasks/check.sh docs แล้วให้ผู้ตรวจอิสระที่ไม่ได้เขียนเทียบทุกหน้าในงานย่อย 8 กับโค้ดและแอป 0.4.0 ที่ build แล้ว</td><td>สองคำสั่งออกด้วย 0, ผู้ตรวจไม่พบข้อความ ตัวเลข ชื่อปุ่ม หรือคีย์ลัดที่ไม่ตรง, ทุกความสามารถใหม่ใน CHANGELOG ของ 0.4.0 มีที่อธิบายในเว็บ และไม่มีภาพร่างของช่วงนี้เหลือ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T14" data-status="todo"><td>T14</td><td>SSE กับ WebSocket ของ Mock ใช้แทน server จริงได้</td><td>end-to-end</td><td><code>go test ./e2e/... -run TestMockStreams</code> กับ client ที่ไม่ใช่ของพิราบ รวม EventSource กับ WebSocket ในเบราว์เซอร์: event 3 ตัวที่หน่วงต่างกัน, ปิด เปิดค้าง และวนซ้ำ, ต่อใหม่ด้วย last-event-id, WebSocket ที่ path เดียวกับ GET, ข้อความเมื่อเชื่อมต่อ, กติกาที่ตรงและไม่ตรง, ข้อความตามเวลา, ปิดด้วยรหัส, ข้อความ 2 MB, ข้อความ binary, เว็บที่ไม่อนุญาต, แก้กติกาขณะเปิด, หยุด Mock ขณะเปิด, ส่งต่อไป server จริงทั้งสองแบบ และสร้างจากเอกสาร axum-autodoc ที่มีทั้งสองแบบ</td><td>event กับข้อความครบ ถูกลำดับ และเวลาคลาดไม่เกิน 50 ms, เว็บที่ไม่อนุญาตเปิดไม่ได้, กติกาใหม่ใช้กับข้อความถัดไป, หยุดแล้ว WebSocket ได้ 1001 และ port ว่างภายใน 1 วินาที, ข้อความใหญ่เกินได้ 1009, SSE ที่ส่งต่อมาถึงทีละ event ไม่รอจนจบ และรายการคำขอบอกกติกาที่ใช้กับทุกข้อความ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
     </tbody>
   </table>
   </div>

@@ -26,7 +26,7 @@ Pirap is planned as one Go module and a set of TypeScript packages, with a Hexag
 | `terminal` | The shells of the Terminal tab |
 | `mock` | The mock server |
 | `loadgen`, `k6` | The load generator, and runs of k6 scripts with the k6 you installed |
-| `mcp`, `agent` | The MCP server, and the link to an AI program for the AI panel |
+| `mcp`, `agent` | The MCP server, and the link from the AI panel to the provider you chose |
 | `pirap` | The program, which wires the others together and holds the Wails services |
 
 ## TypeScript packages

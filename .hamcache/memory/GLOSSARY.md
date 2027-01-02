@@ -71,7 +71,7 @@ _Avoid_: Endpoint
 ช่องทางที่โปรแกรม AI ใช้สั่งพิราบ ผ่านเครื่องมือที่มีชื่อและสิทธิ์ต่อ **Workspace**
 
 **Provider**:
-โปรแกรม AI ที่ผู้ใช้เลือกใน **AI panel** เช่น Claude Code เป็นของผู้ใช้เองในเครื่อง ไม่ใช่ส่วนของพิราบ
+เจ้าของ AI หรือที่อยู่ที่ผู้ใช้เลือกใน **AI panel** เช่น Anthropic ใช้ด้วย API key ของผู้ใช้เอง
 _Avoid_: Assistant, Bot, Agent
 
 **AI panel**:

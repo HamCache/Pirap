@@ -29,5 +29,5 @@ type: decision
 - Do not make an empty folder because Carbon has one.
 - `docs/` is the public site, and `prototype/` holds throwaway work.
 
-**Why:** The owner asked for Carbon's structure on 2026-12-31 so that files stop landing in the wrong place, and confirmed the names `packages/` and `tasks/` on 2027-01-01 (Q137 of the plan).
+**Why:** The owner asked for Carbon's structure on 2026-12-31 so that files stop landing in the wrong place, and confirmed the names `packages/` and `tasks/` on 2027-01-01 (Q137 of the plan). On 2027-01-02 the owner compared `packages/` with the `cmd/` and `internal/` of Go, `app/` and `src/`, and kept `packages/`.
 **How to apply:** Find the row above. When none fits, ask the owner before you add a folder at the root or in `packages/`. Phase 1 builds the tests `folders` and `layers` in `e2e/` that check this table. Until then a review checks it.
