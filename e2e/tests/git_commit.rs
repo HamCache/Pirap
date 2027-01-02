@@ -31,6 +31,7 @@ const NOTES: &str = "pirap/notes.txt";
 const DEV_FIRST: &str = "pirap: 1\nname: dev\nvariables:\n- name: pin\n  secret: true\n";
 const VALUE: &str = "blue-horse-7";
 const LONG: Duration = Duration::from_secs(30);
+const SLOW_LOOK: Duration = Duration::from_secs(2);
 
 fn surroundings() -> GitSurroundings {
     let variables = [
@@ -51,6 +52,13 @@ fn surroundings() -> GitSurroundings {
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
             .into(),
         ..GitSurroundings::default()
+    }
+}
+
+fn looking_every(time_between_looks: Duration) -> GitSurroundings {
+    GitSurroundings {
+        time_between_looks,
+        ..surroundings()
     }
 }
 
@@ -140,11 +148,7 @@ impl Work {
     }
 
     fn hook(&self, name: &str, script: &str) {
-        let script = match name {
-            "post-commit" => format!("{WAIT_FOR_THE_INDEX}{script}"),
-            _ => script.to_owned(),
-        };
-        program(&self.repo.join(".git/hooks").join(name), &script);
+        program(&self.repo.join(".git/hooks").join(name), script);
     }
 
     fn index(&self) -> String {
@@ -1177,10 +1181,6 @@ impl Teammate {
     }
 }
 
-const WAIT_FOR_THE_INDEX: &str = "tries=0\n\
-    while [ -e \"$(git rev-parse --git-dir)/index.lock\" ] && [ $tries -lt 500 ]\n\
-    do sleep 0.02; tries=$((tries + 1)); done\n";
-
 const PULL_AND_PUSH: &str = "git pull -q --rebase && git push -q";
 
 #[test]
@@ -1617,7 +1617,7 @@ fn a_branch_switch_while_the_shell_starts_stops_the_commit() {
 fn git_that_first(tools: &TestFolder, script: &str) -> GitSurroundings {
     let real = real_git();
     let wrapped = format!(
-        "case \"$1\" in commit) ({script});; esac\nexec '{}' \"$@\"",
+        "case \" $* \" in *' commit --file=- '*) ({script});; esac\nexec '{}' \"$@\"",
         real.display()
     );
     program(&tools.join("bin/git"), &wrapped);
@@ -1806,7 +1806,15 @@ fn a_stop_after_the_commit_was_made_tells_the_commit() {
 
 #[test]
 fn a_hook_that_commits_after_the_commit_leaves_ours_found() {
-    let work = Work::new();
+    a_hook_commits_after_the_commit(Work::new());
+}
+
+#[test]
+fn a_slow_look_lets_a_hook_commit_after_the_commit() {
+    a_hook_commits_after_the_commit(Work::at("", looking_every(SLOW_LOOK)));
+}
+
+fn a_hook_commits_after_the_commit(work: Work) {
     work.write(NOTES, "new\n");
     work.stage(&[NOTES]);
     work.hook(
@@ -1861,7 +1869,15 @@ fn an_edit_in_the_moment_of_the_last_index_write_is_not_lost() {
 
 #[test]
 fn a_hook_that_amends_the_commit_leaves_it_reported() {
-    let work = Work::new();
+    a_hook_amends_the_commit(Work::new());
+}
+
+#[test]
+fn a_slow_look_lets_a_hook_amend_the_commit() {
+    a_hook_amends_the_commit(Work::at("", looking_every(SLOW_LOOK)));
+}
+
+fn a_hook_amends_the_commit(work: Work) {
     work.write(NOTES, "new\n");
     work.stage(&[NOTES]);
     work.hook(
@@ -1874,6 +1890,102 @@ fn a_hook_that_amends_the_commit_leaves_it_reported() {
     let log = work.git(&["log", "--format=%s"]);
     assert_eq!(log, "feat: amended\ntest: first\n");
     assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_slow_look_never_holds_up_a_commit_in_another_repository() {
+    for unset in [
+        "$(git rev-parse --local-env-vars)",
+        "GIT_INDEX_FILE",
+        "GIT_INDEX_FILE GIT_TRACE2_EVENT",
+        "GIT_INDEX_FILE GIT_TRACE2_PARENT_SID",
+    ] {
+        let work = Work::at("", looking_every(SLOW_LOOK));
+        let other = work.folder.join("other-repo");
+        git(
+            work.folder.path(),
+            &["init", "-q", "-b", "main", text_of(&other)],
+        );
+        work.hook(
+            "pre-commit",
+            &format!(
+                "(unset {unset}; cd '{}' && echo x > theirs && git add theirs &&\n\
+                 git commit -q -m 'test: theirs') || exit 1\n\
+                 [ -e '{}' ]",
+                other.display(),
+                work.repo.join(".git/index.lock").display()
+            ),
+        );
+        work.write(NOTES, "new\n");
+        work.stage(&[NOTES]);
+        assert!(is_made(&work.commit("feat: ours")), "{unset}");
+        let theirs = git(&other, &["log", "--format=%s"]);
+        assert_eq!(
+            String::from_utf8_lossy(&theirs),
+            "test: theirs\n",
+            "{unset}"
+        );
+        work.assert_no_temporary_file();
+    }
+}
+
+fn is_waiting_for_the_look(work: &Work) -> bool {
+    let of_git = work.repo.join(".git");
+    let mut folders = names_in(&of_git).into_iter();
+    folders.any(|name| of_git.join(name).join("after-commit").exists())
+}
+
+#[test]
+fn a_stop_during_a_slow_look_tells_what_a_hook_changed() {
+    let work = Work::at("", looking_every(LONG));
+    work.hook(
+        "pre-commit",
+        &format!("echo formatted >> {NOTES}; git add {NOTES}"),
+    );
+    work.write(NOTES, "new\n");
+    work.stage(&[NOTES]);
+    let stop = StopSwitch::default();
+    let made = thread::scope(|scope| {
+        let commit = scope.spawn(|| work.session.commit("feat: x", None, &stop));
+        wait_until("git to wait", LONG, || is_waiting_for_the_look(&work));
+        stop.stop();
+        commit.join().expect("nobody panics")
+    });
+    let made = made.expect("the commit is made");
+    by_the_hook(&made);
+    assert_eq!(work.git(&["log", "-1", "--format=%s"]), "feat: x\n");
+    assert_eq!(work.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_stop_during_a_slow_look_ends_git_and_its_hooks() {
+    for has_a_hook in [false, true] {
+        let every = if has_a_hook { SLOW_LOOK } else { LONG };
+        let work = Work::at("", looking_every(every));
+        let started = work.folder.join("started");
+        if has_a_hook {
+            let wait = format!("echo > '{}'; sleep 100", started.display());
+            work.hook("post-commit", &wait);
+        }
+        work.write(NOTES, "new\n");
+        work.stage(&[NOTES]);
+        let stop = StopSwitch::default();
+        let (made, took) = thread::scope(|scope| {
+            let commit = scope.spawn(|| work.session.commit("feat: x", None, &stop));
+            wait_until("git to wait", LONG, || {
+                started.exists() || (!has_a_hook && is_waiting_for_the_look(&work))
+            });
+            let stopped = Instant::now();
+            stop.stop();
+            let made = commit.join().expect("nobody panics");
+            (made, stopped.elapsed())
+        });
+        assert!(made.as_ref().is_ok_and(is_made), "{made:?}");
+        assert!(took < Duration::from_secs(10), "{took:?}");
+        assert!(!work.repo.join(".git/index.lock").exists());
+        assert_eq!(work.git(&["status", "--porcelain"]), "");
+        work.assert_no_temporary_file();
+    }
 }
 
 #[test]

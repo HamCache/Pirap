@@ -12,7 +12,7 @@ use std::time::Duration;
 use pirap_application::ports::{ChangesError, StopSwitch};
 use pirap_domain::RawText;
 
-use super::run::{Ran, run};
+use super::run::{POLL, Ran, run};
 use super::user_config::UserConfig;
 
 const LONGEST_START_OF_A_SHELL: Duration = Duration::from_secs(10);
@@ -42,6 +42,7 @@ pub struct GitSurroundings {
     pub variables: Vec<(OsString, OsString)>,
     pub git_of_apple: PathBuf,
     pub developer_tools: PathBuf,
+    pub time_between_looks: Duration,
 }
 
 #[derive(Debug, Default)]
@@ -70,6 +71,7 @@ impl Default for GitSurroundings {
             variables: Vec::new(),
             git_of_apple: PathBuf::from("/usr/bin/git"),
             developer_tools: PathBuf::from("/usr/bin/xcode-select"),
+            time_between_looks: POLL,
         }
     }
 }
@@ -154,7 +156,8 @@ impl GitProgram {
             let language = env::var_os("LC_ALL").unwrap_or_else(|| "en_US.UTF-8".into());
             command.env("LC_CTYPE", language);
         }
-        run(&mut command, input, stop, None, meanwhile).map_err(|error| match error.kind() {
+        let every = self.around.time_between_looks;
+        run(&mut command, input, stop, None, every, meanwhile).map_err(|error| match error.kind() {
             ErrorKind::NotFound | ErrorKind::PermissionDenied => ChangesError::GitMissing,
             _ => ChangesError::Failed {
                 output: RawText::new(error.to_string()),
@@ -219,6 +222,7 @@ impl GitProgram {
             Vec::new(),
             stop,
             Some(LONGEST_START_OF_A_SHELL),
+            POLL,
             &mut || {},
         );
         ran.map_or_else(|_| Vec::new(), |ran| taken_from(ran.bytes()))

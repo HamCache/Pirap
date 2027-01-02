@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use pirap_application::ports::StopSwitch;
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 
-const POLL: Duration = Duration::from_millis(2);
+pub(super) const POLL: Duration = Duration::from_millis(2);
 const TIME_TO_END: Duration = Duration::from_secs(3);
 const TIME_TO_READ_THE_REST: Duration = Duration::from_millis(500);
 const MOST_KEPT: usize = 64 * 1024;
@@ -41,6 +41,7 @@ pub(super) fn run(
     input: Vec<u8>,
     stop: &StopSwitch,
     limit: Option<Duration>,
+    time_between_looks: Duration,
     meanwhile: &mut dyn FnMut(),
 ) -> io::Result<Ran> {
     let (reader, writer) = io::pipe()?;
@@ -57,7 +58,7 @@ pub(super) fn run(
         });
     }
     let output = Output::follow(reader);
-    let (status, was_stopped) = wait(&mut child, stop, limit, meanwhile)?;
+    let (status, was_stopped) = wait(&mut child, stop, limit, time_between_looks, meanwhile)?;
     Ok(Ran {
         status,
         was_stopped,
@@ -69,6 +70,7 @@ fn wait(
     child: &mut Child,
     stop: &StopSwitch,
     limit: Option<Duration>,
+    time_between_looks: Duration,
     meanwhile: &mut dyn FnMut(),
 ) -> io::Result<(ExitStatus, bool)> {
     let group = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
@@ -76,6 +78,7 @@ fn wait(
     let started = Instant::now();
     let mut asked: Option<Instant> = None;
     let mut status = None;
+    let mut looked: Option<Instant> = None;
     loop {
         if status.is_none() {
             status = child.try_wait()?;
@@ -101,7 +104,10 @@ fn wait(
             }
             Some(_) | None => {}
         }
-        meanwhile();
+        if looked.is_none_or(|looked| looked.elapsed() >= time_between_looks) {
+            meanwhile();
+            looked = Some(Instant::now());
+        }
         thread::sleep(POLL);
     }
 }

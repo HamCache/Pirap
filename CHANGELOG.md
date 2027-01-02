@@ -7,6 +7,10 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A `post-commit` hook in the hooks folder can stage files or commit again at once after a commit from Pirap. On a slow computer, its commit could be lost. This needs git 2.54 or later.
+
 ## [0.2.0] - 2027-01-02
 
 ### Added
