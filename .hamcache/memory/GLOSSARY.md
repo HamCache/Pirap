@@ -19,6 +19,14 @@ _Avoid_: API, Endpoint
 ชนิดของ **Request**: HTTP, GraphQL, gRPC, WebSocket, SSE หรือ Kafka ส่วน cURL เป็นวิธีเริ่ม **Request** จากคำสั่ง ไม่ใช่ชนิดที่เก็บลงไฟล์
 _Avoid_: Protocol, Method
 
+**Example**:
+คำตอบที่บันทึกไว้กับ **Request** หนึ่ง พร้อมคำขอที่ทำให้ได้คำตอบนั้น ใช้ดูเป็นตัวอย่างและใช้สร้าง **Mock response**
+_Avoid_: Saved response
+
+**Team package**:
+โค้ด JavaScript ที่ทีมใช้ร่วมกันใน script ด้วยชื่อแบบ `@team/name` เก็บเป็นไฟล์ใน **Workspace**
+_Avoid_: Postman package
+
 **Environment**:
 ชุดตัวแปรที่มีชื่อ ซึ่งใช้ทีละชุด เช่น dev หรือ staging เป็นของส่วนกลาง ทุก **Collection** ใช้ร่วมกัน
 _Avoid_: ENV profile
@@ -43,6 +51,31 @@ _Avoid_: Log
 
 **Tab**:
 รายการหนึ่งที่เปิดค้างไว้ในเมนูหนึ่ง แต่ละเมนูมีชุด **Tab** ของตัวเอง การปิด **Tab** ไม่ได้ลบ **Draft**
+
+## การจำลอง
+
+**Mock Server**:
+server ในเครื่องที่ตอบแทน API จริงจากไฟล์ใน **Workspace** เริ่มเมื่อผู้ใช้กดเท่านั้น
+_Avoid_: Stub, Fake server
+
+**Route**:
+method กับ path หนึ่งคู่ใน **Mock Server** ภาษาไทยใช้ว่า เส้นทาง
+_Avoid_: Endpoint
+
+**Mock response**:
+คำตอบหนึ่งแบบของ **Route** ใช้เมื่อเงื่อนไขของมันตรง หรือเป็นคำตอบหลักเมื่อไม่มีข้อไหนตรง ถ้าสร้างจาก **Example** จะเป็นสำเนาที่จำต้นฉบับไว้
+
+## AI
+
+**MCP**:
+ช่องทางที่โปรแกรม AI ใช้สั่งพิราบ ผ่านเครื่องมือที่มีชื่อและสิทธิ์ต่อ **Workspace**
+
+**Provider**:
+โปรแกรม AI ที่ผู้ใช้เลือกใน **AI panel** เช่น Claude Code เป็นของผู้ใช้เองในเครื่อง ไม่ใช่ส่วนของพิราบ
+_Avoid_: Assistant, Bot, Agent
+
+**AI panel**:
+แผงด้านขวาที่ผู้ใช้คุยกับ **Provider** และเห็นทุกขั้นที่มันทำกับงาน
 
 ## การทดสอบ
 

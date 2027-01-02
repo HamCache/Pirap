@@ -7,7 +7,7 @@ Status: Phase 1 (workspace, git, Environment, secrets, History) is released, fir
 ## Where things are
 
 - `.hamcache/history/pirap-api-client/plan.html`: main plan, every decision, and the test gates
-- `.hamcache/history/pirap-api-client/phases/`: one plan per phase, 0 to 6, done one at a time in order
+- `.hamcache/history/pirap-api-client/phases/`: one plan per phase, 0 to 8, done one at a time. Phase 7 (Mock Server) comes right after phase 3, then 4, 5, 6 and 8 (AI in the app)
 - `.hamcache/history/pirap-api-client/drafts/`: screen drafts (HTML), the reference for the UI
 - `.hamcache/design/`: color system and app icon
 - `.hamcache/memory/GLOSSARY.md`: terms used in this project

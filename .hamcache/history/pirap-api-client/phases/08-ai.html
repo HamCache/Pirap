@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="th" data-page=".hamcache/history/pirap-api-client/phases/08-ai.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ช่วง 8: AI ในแอป</title>
+<style>
+:root {
+  color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  --bg: light-dark(#f8f8f5, #16191a);
+  --side: light-dark(#f0f1ec, #1a1e1f);
+  --surface: light-dark(#ffffff, #1f2425);
+  --ink: light-dark(#263231, #dde3e1);
+  --strong: light-dark(#14201f, #f0f4f3);
+  --muted: light-dark(#5a6664, #9ca8a5);
+  --line: light-dark(#e2e4dd, #303738);
+  --stage: light-dark(#e9ebe5, #1f2425);
+  --accent: light-dark(#1b6b63, #7cc7bb);
+  --accent-soft: light-dark(#e2eeea, #22393a);
+  --on-accent: light-dark(#ffffff, #10201e);
+  --wait: light-dark(#964b0a, #e6ae72);
+  --wait-soft: light-dark(#fcf5ea, #33281b);
+  --wait-line: light-dark(#e9cfa9, #5a4327);
+  --new-bg: light-dark(#e6f1e8, #1f3327);
+  --new-ink: light-dark(#2a6240, #9ccfae);
+  --edit-bg: light-dark(#f8efd9, #35301e);
+  --edit-line: light-dark(#cfa755, #8d7437);
+  --edit-ink: light-dark(#735012, #e0c27f);
+  --same-bg: light-dark(#eceee9, #2a3031);
+  --same-line: light-dark(#c3c9c2, #4a5354);
+  --same-ink: light-dark(#4e5a58, #b8c2c0);
+  --bad-bg: light-dark(#f8e7e3, #3b2522);
+  --bad-line: light-dark(#cf7465, #a35a4e);
+  --bad-ink: light-dark(#93321f, #f0a597);
+}
+* { box-sizing: border-box; }
+html { accent-color: var(--accent); scrollbar-color: var(--same-line) transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.8 system-ui, -apple-system, "Sukhumvit Set", "Noto Sans Thai", "Segoe UI", sans-serif; overflow-wrap: break-word; }
+h1, h2, h3 { color: var(--strong); line-height: 1.4; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; margin-block-end: 20px; }
+h3 { font-size: 1.15rem; margin-block: 40px 12px; }
+b { color: var(--strong); font-weight: 600; }
+p { margin-block: 0 14px; text-wrap: pretty; }
+p, li { max-inline-size: 68ch; }
+li { margin-block-end: 8px; }
+li::marker { color: var(--muted); }
+ul, ol { padding-inline-start: 1.4em; }
+a { text-decoration: none; }
+a[href] { color: var(--accent); }
+main a[href]:hover { opacity: 0.8; }
+main :is(.phases, .pager) a[href]:hover { opacity: 1; }
+:is(button, nav a, summary):active { opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--same-bg); color: var(--same-ink); padding: 2px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a code { color: inherit; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+a[target="_blank"]::after { content: " ↗"; }
+img { display: block; max-inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: 10px; }
+.meta { color: var(--muted); font-size: 0.94rem; }
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: var(--same-bg); color: var(--same-ink); }
+.badge:is(.done, .verified) { background: var(--new-bg); color: var(--new-ink); }
+.badge:is(.doing, .plan) { background: var(--accent-soft); color: var(--accent); }
+.badge:is(.assumed, .inconclusive) { background: var(--edit-bg); color: var(--edit-ink); }
+.badge:is(.blocked, .not-verified) { background: var(--bad-bg); color: var(--bad-ink); }
+.badge.waiting { background: var(--wait-soft); color: var(--wait); }
+.pips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-inline-end: 8px; vertical-align: middle; }
+.pips i { inline-size: 10px; block-size: 10px; border-radius: 50%; border: 1px solid var(--same-line); }
+.pips i[data-status="pass"] { background: var(--accent); border-color: var(--accent); }
+.pips i[data-status="fail"] { background: var(--bad-line); border-color: var(--bad-line); }
+.pips i[data-status="blocked"] { background: var(--edit-line); border-color: var(--edit-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.theme:hover { background: var(--same-bg); color: var(--ink); }
+.theme svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.work { display: grid; grid-template: 100dvh / 296px minmax(0, 1fr); }
+.work > header { position: relative; background: var(--side); border-inline-end: 1px solid var(--line); padding: 20px 14px 32px; overflow-y: auto; scrollbar-width: thin; }
+.work > main { position: relative; overflow-y: auto; }
+main:focus { outline: 0; }
+.work > header > :not(nav) { margin-inline: 12px 6px; }
+.work > header h1 { font-size: 1.2rem; line-height: 1.5; margin-block: 14px 8px; }
+.work > header .meta { margin-block-end: 20px; font-size: 0.88rem; }
+.back { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 0.92rem; }
+p.back { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+header nav { display: grid; gap: 1px; }
+header nav a[href] { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 12px; border-radius: 8px; color: var(--ink); font-size: 0.98rem; line-height: 1.5; }
+header nav a[href]:hover { background: var(--same-bg); }
+header nav a[href][aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+header nav a.doc[href] { min-block-size: 38px; font-size: 0.95rem; }
+header nav a.doc[href][aria-current="page"] { color: var(--strong); font-weight: 600; }
+header nav .open { display: grid; gap: 1px; margin: 0 0 10px 23px; padding-inline-start: 8px; border-inline-start: 1.5px solid var(--line); }
+header nav .open a[href] { min-block-size: 36px; padding-block: 5px; font-size: 0.93rem; }
+header nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 0.93rem; line-height: 1.5; cursor: pointer; list-style: none; }
+header nav summary::-webkit-details-marker { display: none; }
+header nav summary::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline: auto 3px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; rotate: 45deg; translate: 0 -2px; }
+header nav details[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+header nav summary:hover { background: var(--same-bg); }
+header nav details a[href] { min-block-size: 36px; padding-inline-start: 24px; font-size: 0.93rem; }
+header nav p { margin: 22px 12px 6px; color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+header nav a.empty { color: var(--muted); }
+header nav a.empty::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline-start: auto; border: 1.5px solid var(--same-line); border-radius: 50%; }
+.no { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1.5px solid var(--same-line); border-radius: 50%; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.no.done { border-color: transparent; background: var(--new-bg); color: var(--new-ink); }
+.no.doing { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.no.blocked { border-color: var(--bad-line); color: var(--bad-ink); }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count { min-inline-size: 22px; margin-inline-start: auto; padding-inline: 7px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); font-size: 0.8rem; font-weight: 600; line-height: 22px; text-align: center; }
+.count.plain { background: var(--same-bg); color: var(--same-ink); }
+main { padding: 56px clamp(18px, 5vw, 72px) 72px; }
+section, .pager, .where { max-inline-size: 860px; margin-inline: auto; }
+section { scroll-margin-block-start: 96px; }
+section > h2:focus { outline: none; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-block-end: 6px; color: var(--muted); font-size: 0.92rem; font-weight: 500; }
+.where a + span::before { content: "›"; margin-inline-end: 8px; }
+.lead { color: var(--strong); font-size: 1.2rem; line-height: 1.75; max-inline-size: 60ch; margin-block-end: 26px; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-block-start: 64px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.pager a { display: grid; padding: 10px 14px; border-radius: 10px; }
+.pager a:hover { background: var(--same-bg); }
+.pager .ahead { grid-column: 2; text-align: end; }
+.pager span { color: var(--muted); font-size: 0.85rem; }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px; margin-block: 26px; }
+.frame > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; }
+.frame > div + div { border-block-start: 1px solid var(--line); }
+.frame b { color: var(--muted); font-weight: 500; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-block: 14px; }
+.compare > div { padding: 18px 22px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.compare > div:last-child { border-color: transparent; background: var(--accent-soft); }
+.compare b:first-child { display: block; margin-block-end: 6px; color: var(--muted); font-size: 0.9rem; }
+.compare > div:last-child b:first-child { color: var(--accent); }
+.phases { margin-block: 30px 40px; }
+.phases > ol { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); list-style: none; }
+.phases li + li { border-block-start: 1px solid var(--line); }
+.phases li { max-inline-size: none; margin: 0; }
+.phases a[href] { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; padding: 16px 20px; border-radius: 13px; color: var(--ink); }
+.phases a[href]:hover { background: var(--accent-soft); }
+.phases .no { inline-size: 30px; block-size: 30px; font-size: 0.9rem; }
+.phases b { align-self: center; font-size: 1.05rem; }
+.phases .tally { align-self: center; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.phases .says { grid-column: 2 / -1; color: var(--muted); font-size: 0.96rem; line-height: 1.7; }
+.empty-note { color: var(--muted); max-inline-size: 64ch; }
+div.waiting { background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 14px; padding: 20px 22px 8px; margin-block: 0 28px; }
+div.waiting > h3 { margin-block-start: 0; color: var(--wait); }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 6px; margin-block: 0 14px; }
+.ask h3, .round h3 { margin-block-start: 0; }
+#decisions > h3[data-part] + * { margin-block-start: 0; }
+.round { margin-block: 0 12px; border-block-start: 1px solid var(--line); padding-block-start: 22px; }
+details.round { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 22px; }
+details.round > summary { display: flex; align-items: center; gap: 12px; margin-inline: -22px; padding: 14px 22px; border-radius: 14px; cursor: pointer; list-style: none; }
+details.round > summary::-webkit-details-marker { display: none; }
+details.round > summary::after { content: ""; flex: none; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; translate: 0 -2px; }
+details.round[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+details.round > summary:hover { background: var(--same-bg); }
+details.round > summary h3 { margin: 0; font-size: 1.05rem; }
+details.round > summary span { flex: none; color: var(--muted); font-size: 0.88rem; }
+.q { border-block-start: 1px solid var(--line); padding-block: 18px 8px; }
+.round:not(details) h3 + .q { border-block-start: 0; padding-block-start: 0; }
+.q:target { margin-inline: -22px; padding-inline: 22px; background: var(--accent-soft); outline: 0; }
+.q:last-child:target { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.q p { margin-block: 0 8px; }
+.q p:is(.advice, .answer, .touches, .replaces) { padding-inline-start: 5.4rem; position: relative; }
+.q p:is(.advice, .answer, .touches, .replaces) > b:first-child { position: absolute; inset-inline-start: 0; color: var(--muted); font-size: 0.88rem; font-weight: 400; line-height: 2.1; }
+.q p.answer { color: var(--strong); }
+.q p.answer > b:first-child { color: var(--accent); font-weight: 600; }
+.q p.replaced { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--edit-bg); color: var(--edit-ink); font-size: 0.88rem; }
+.who { display: inline-block; margin-inline-start: 2px; padding: 0 9px; border-radius: 999px; background: var(--same-bg); color: var(--same-ink); font-size: 0.8rem; line-height: 1.7; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin-block: 16px; scrollbar-width: thin; }
+table { inline-size: 100%; border-collapse: collapse; font-size: 0.96rem; line-height: 1.7; }
+th, td { text-align: start; vertical-align: top; padding: 14px 16px; border-block-end: 1px solid var(--line); min-inline-size: 5.5em; }
+th:first-child, td:first-child { min-inline-size: 0; }
+tbody tr:last-child > * { border-block-end: 0; }
+thead th { padding-block: 10px; color: var(--muted); font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
+.gate-status b { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; }
+tr[data-status="todo"] .gate-status b { background: var(--same-bg); color: var(--same-ink); }
+tr[data-status="pass"] .gate-status b { background: var(--new-bg); color: var(--new-ink); }
+tr[data-status="fail"] .gate-status b { background: var(--bad-bg); color: var(--bad-ink); }
+tr[data-status="blocked"] .gate-status b { background: var(--edit-bg); color: var(--edit-ink); }
+table.gates, .gates tbody { display: block; }
+.gates thead { display: none; }
+.gates tr { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: 8px; padding: 18px 22px; border-block-end: 1px solid var(--line); }
+.gates tr:last-child { border-block-end: 0; }
+.gates td { position: relative; grid-column: 2 / -1; min-inline-size: 0; padding: 0 0 2px; border: 0; color: var(--muted); font-size: 0.93rem; }
+.gates td:nth-child(1) { grid-area: 1 / 1; font-variant-numeric: tabular-nums; }
+.gates td:nth-child(2) { grid-area: 1 / 2; padding-block-end: 6px; color: var(--strong); font-size: 1.02rem; }
+.gates td.gate-status { grid-area: 1 / 3; }
+.gates td[data-label] { padding-inline-start: 5.4rem; }
+.gates td[data-label]::before { content: attr(data-label); position: absolute; inset-inline-start: 0; font-size: 0.86rem; line-height: 1.85; }
+.proof > summary { inline-size: fit-content; padding-block: 4px; color: var(--accent); cursor: pointer; }
+.proof > div { margin-block: 4px 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof code { background: none; padding: 0; }
+
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.stages li { position: relative; margin: 0; padding-block-start: 12px; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+.stages li::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 4px; border-radius: 2px; background: var(--same-line); opacity: 0.6; }
+.stages li:is(.done, .now)::before { background: var(--accent); opacity: 0.45; }
+.stages li.now { color: var(--strong); font-weight: 600; }
+.stages li.now::before { opacity: 1; }
+.stages li.skip::before { block-size: 0; border-block-start: 2px dashed var(--same-line); border-radius: 0; background: none; opacity: 1; }
+.skips { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 620px) {
+  .stages li:not(.now) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stages li.now { white-space: nowrap; }
+  .stages li:nth-child(n + 5).now span { position: absolute; inset-inline-end: 0; }
+}
+.talk { margin-block-end: 14px; }
+.talk summary { inline-size: fit-content; padding-block: 8px; color: var(--accent); cursor: pointer; }
+.talk .prompt { background: var(--surface); }
+.prompt { font-family: inherit; white-space: pre-wrap; max-inline-size: 72ch; }
+.prompt code { font: inherit; color: var(--ink); }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy button { min-block-size: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.copy button:hover { filter: brightness(1.12); }
+.draft { --scale: 0.7; margin: 16px 0 28px; padding: 0 16px 16px; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; }
+.draft figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.draft figcaption :is(a, code) { background: none; padding: 0; overflow-wrap: anywhere; }
+.draft button { margin-inline-start: auto; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--same-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; cursor: pointer; }
+.draft button:hover { border-color: var(--accent); color: var(--accent); }
+.screen { block-size: min(70vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.draft iframe { display: block; inline-size: calc(100% / var(--scale)); block-size: calc(100% / var(--scale)); scale: var(--scale); transform-origin: 0 0; border: 0; }
+.draft.full { --scale: 1; position: fixed; inset: 0; z-index: 1; max-inline-size: none; margin: 0; border: 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.draft.full .screen { block-size: auto; }
+
+pre.mermaid { margin-block-end: 8px; }
+.draft .alone { margin: 0; }
+.fallback { margin-block: 0 8px; padding: 10px 14px; background: var(--edit-bg); color: var(--edit-ink); border-radius: 10px; }
+.diagram { overflow-x: auto; margin-block: 16px; background: light-dark(#f4f5f7, #020617); border: 1px solid var(--line); border-radius: 14px; }
+.diagram img { inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; border: 0; border-radius: 0; }
+@media (pointer: coarse) {
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { min-block-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (width < 900px) {
+  .work { display: block; }
+  .work > header { border-inline-end: 0; padding: 10px 18px 0; }
+  .work > header > :not(nav) { margin-inline: 0; }
+  .work > header h1 { margin-block: 6px 4px; }
+  .work > header .meta { margin-block-end: 8px; }
+  header nav, header nav .open, header nav details[open] { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
+  header nav { margin-inline: -18px; padding: 4px 14px 10px; border-block-end: 1px solid var(--line); }
+  header nav:has(.open) { flex-wrap: wrap; }
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { flex: none; max-inline-size: 260px; min-block-size: 44px; padding-inline: 12px; }
+  header nav details, header nav details::details-content { flex: none; display: flex; }
+  header nav .open { order: 1; flex: 0 0 100%; margin: 4px 0 0; padding: 0; border: 0; }
+  header nav a.doc:has(.no) { padding-inline: 8px; }
+  header nav a.doc:has(.no) > span:not(.no) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header nav a.doc[aria-current="page"] { background: var(--same-bg); }
+  header nav p { flex: none; align-self: center; overflow: hidden; inline-size: 1px; block-size: 24px; margin: 0 8px; border-inline-start: 1px solid var(--same-line); white-space: nowrap; }
+  main { padding-block: 28px 48px; }
+  section { scroll-margin-block-start: 48px; }
+  h2 { font-size: 1.5rem; }
+  .lead { font-size: 1.1rem; }
+  .frame > div { grid-template-columns: minmax(0, 1fr); }
+  .draft { --scale: 0.5; padding: 0 12px 12px; }
+  .diagram img { min-inline-size: 680px; max-inline-size: none; }
+  .gates tr { grid-template-columns: 2.4rem minmax(0, 1fr) auto; padding: 16px; }
+  .gates td:nth-child(n + 3):not(.gate-status) { grid-column: 1 / -1; }
+}
+@media print {
+  .work { display: block; }
+  .work > * { overflow: visible; }
+  header nav, .back, .pager, .theme { display: none; }
+  section { content-visibility: visible !important; margin-block-end: 32px; }
+}
+</style>
+<script>
+const scheme = document.querySelector('meta[name="color-scheme"]')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => (scheme.content === 'light dark' ? systemDark.matches : scheme.content === 'dark')
+const restoreTheme = () => {
+  try {
+    const stored = localStorage.getItem('hamcache-color-scheme')
+    scheme.content = ['light', 'dark'].includes(stored) ? stored : 'light dark'
+  } catch {}
+}
+const remember = choice => {
+  const url = new URL(location.href)
+  try {
+    if (choice === 'system') localStorage.removeItem('hamcache-color-scheme')
+    else localStorage.setItem('hamcache-color-scheme', choice)
+    url.searchParams.delete('scheme')
+  } catch {
+    url.searchParams.set('scheme', choice)
+  }
+  try {
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  } catch {}
+}
+const linked = new URLSearchParams(location.search).get('scheme')
+let chosen = ['light', 'dark', 'system'].includes(linked) ? linked : null
+restoreTheme()
+if (chosen !== null) {
+  scheme.content = chosen === 'system' ? 'light dark' : chosen
+  remember(chosen)
+}
+const carry = event => {
+  const link = event.target.closest?.('a[href]')
+  if (!link || !/^https?:$/.test(location.protocol)) return
+  const url = new URL(link.href, location.href)
+  const choice = scheme.content === 'light dark' ? (chosen === 'system' ? 'system' : null) : scheme.content
+  if (choice === null || url.host !== location.host || (url.pathname === location.pathname && url.search === location.search)) return
+  url.searchParams.set('scheme', choice)
+  link.href = url.href
+}
+addEventListener('click', carry, true)
+addEventListener('auxclick', carry, true)
+document.addEventListener('DOMContentLoaded', () => {
+  const words = document.documentElement.lang.startsWith('th') ? ['เปลี่ยนเป็นธีมสว่าง', 'เปลี่ยนเป็นธีมมืด'] : ['Switch to the light theme', 'Switch to the dark theme']
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'theme'
+  const paint = () => {
+    button.title = words[isDark() ? 0 : 1]
+    button.setAttribute('aria-label', button.title)
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isDark() ? sun : moon}</svg>`
+  }
+  const announce = () => document.dispatchEvent(new Event('themechange'))
+  button.addEventListener('click', () => {
+    const target = isDark() ? 'light' : 'dark'
+    const isSystem = (target === 'dark') === systemDark.matches
+    chosen = isSystem ? 'system' : target
+    scheme.content = isSystem ? 'light dark' : target
+    remember(chosen)
+    announce()
+  })
+  const refresh = () => {
+    restoreTheme()
+    announce()
+  }
+  document.addEventListener('themechange', paint)
+  systemDark.addEventListener('change', announce)
+  addEventListener('storage', refresh)
+  addEventListener('pageshow', event => event.persisted && refresh())
+  document.querySelector('.top')?.append(button)
+  paint()
+})
+</script>
+</head>
+<body>
+<div class="work">
+<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2027-01-02" data-handoff="">
+  <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
+  <h1>ช่วง 8: AI ในแอป</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2027-01-02</p>
+  <nav aria-label="หัวข้อในหน้านี้">
+    <a class="doc" href="../plan.html">แผนหลัก</a>
+    <p>แบ่งเป็น 9 phase</p>
+    <a class="doc" href="00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
+    <a class="doc" href="01-workspace.html"><span class="no done">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · เสร็จ</span></span></a>
+    <a class="doc" href="02-request.html"><span class="no doing">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · กำลังทำ</span></span></a>
+    <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="07-mock-server.html"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="08-ai.html" aria-current="page"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
+    <div class="open">
+    <a href="#frame">ภาพรวม</a>
+    <a href="#decisions">การตัดสินใจ <span class="count">5</span></a>
+    <a href="#design">การออกแบบ</a>
+    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
+    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
+    <a href="#next">ส่งมอบและขั้นต่อไป</a>
+    <details>
+    <summary>ข้อมูลประกอบ</summary>
+    <a href="#context">บริบท</a>
+    <a href="#glossary">คำศัพท์</a>
+    <a href="#units">งานย่อย</a>
+    <a href="#tests">การทดสอบ</a>
+    </details>
+    </div>
+  </nav>
+</header>
+<main>
+
+<section id="frame">
+  <h2>ภาพรวม</h2>
+  <p class="lead">เลือก AI ที่มีอยู่ในเครื่องแล้วคุยกับมันในพิราบได้เลย AI สั่งพิราบได้ทุกอย่างที่คุณอนุญาตผ่าน MCP คุณเห็นทุกขั้นและหยุดได้ตลอด</p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/08-ai.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 5 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/13</b></p>
+  <div class="frame">
+    <div><b>Goal</b><span>ผู้ใช้พิมพ์สิ่งที่อยากได้ในพิราบ แล้ว AI ที่เลือกไว้ทำงานให้จนเสร็จผ่าน MCP ของพิราบ โดยพิราบไม่เก็บบัญชีหรือ token ของ AI</span></div>
+    <div><b>Smallest change</b><span>แผง AI ด้านขวา, package ใหม่ชื่อ agent ที่คุยกับโปรแกรม AI ในเครื่อง, การขออนุมัติ และงานเก็บท้ายก่อน 1.0.0 ที่ย้ายมาจากช่วง 6</span></div>
+    <div><b>Done check</b><span>Claude Code ที่ผู้ใช้ Login ไว้เองสร้าง request ยิง และสร้าง Flow จากแผงในพิราบได้ โดยเห็นเฉพาะเครื่องมือของพิราบ คำสั่งลบถูกถามก่อน และไม่มีค่าลับในข้อความที่ส่งให้ AI</span></div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>การตัดสินใจ</h2>
+  <div class="waiting">
+    <h3>รอคุณตัดสิน · 5 เรื่อง</h3>
+    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินทั้ง 5 เรื่องใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 5 เรื่องในงาน "ช่วง 8: AI ในแอป" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
+
+1. Login ผ่าน Claude Code ตัวจริงในเครื่อง แทนปุ่ม Login ของพิราบเอง ได้ไหม
+   เลือกไว้: ได้ ตาม Q402
+   เพราะ: Anthropic ไม่ให้แอปอื่นทำ Login บัญชี Claude เอง อีกทางคือให้ผู้ใช้กรอก API key ในพิราบ ซึ่งจ่ายแยกจากแพ็กเกจและพิราบต้องเก็บ key
+
+2. AI ยังแตะค่าลับ, การอนุมัติ, Terminal, cookie และ git ไม่ได้ แม้เป็น Full AI ใช่ไหม
+   เลือกไว้: ใช่ ตาม Q407
+   เพราะ: คุณเคยตัดสินข้อเหล่านี้ไว้ การเปิด commit ให้ AI ทำได้โดยถามก่อน แต่ต้องแก้กฎของโปรเจ็ค
+
+3. ทำ MCP กับแผง AI หลังช่วง 5 ตามลำดับเดิม หรือเลื่อนขึ้นมาก่อน Flows
+   เลือกไว้: ตามลำดับเดิม ตาม Q416
+   เพราะ: ลำดับช่วง 1 ถึง 6 เป็นข้อที่คุณตอบเอง ถ้าเลื่อนขึ้นมา คนได้ใช้ AI เร็วขึ้นสองรุ่นและทุกช่วงถัดไปมีเครื่องมือ AI ตั้งแต่วันแรก แต่ Flows กับ Load test ออกช้าลง
+
+4. ร่างหน้าจอ AI ใช้แบบนี้ได้ไหม
+   เลือกไว้: ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้
+   เพราะ: กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ
+
+5. ใครถาม Anthropic ว่าพิราบเปิด Claude Code ของผู้ใช้ในแผงได้
+   เลือกไว้: คุณ ก่อนเริ่มงาน 2 ของช่วงนี้ ตามการทดสอบ T12
+   เพราะ: หน้าเงื่อนไขห้ามส่งคำขอผ่านโควตาของผู้ใช้แทนผู้ใช้ แต่ไม่ห้ามผู้ใช้ Login ใน Claude Code ตัวจริง จึงตีความได้สองทาง ถ้าได้คำตอบว่าไม่ได้ ยังใช้ Claude จากข้างนอกผ่าน MCP ได้
+
+หน้างาน: .hamcache/history/pirap-api-client/phases/08-ai.html
+อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
+
+กรอบของงานเดิม:
+- Goal: ผู้ใช้พิมพ์สิ่งที่อยากได้ในพิราบ แล้ว AI ที่เลือกไว้ทำงานให้จนเสร็จผ่าน MCP ของพิราบ โดยพิราบไม่เก็บบัญชีหรือ token ของ AI
+- Smallest change: แผง AI ด้านขวา, package ใหม่ชื่อ agent ที่คุยกับโปรแกรม AI ในเครื่อง, การขออนุมัติ และงานเก็บท้ายก่อน 1.0.0 ที่ย้ายมาจากช่วง 6
+- Done check: Claude Code ที่ผู้ใช้ Login ไว้เองสร้าง request ยิง และสร้าง Flow จากแผงในพิราบได้ โดยเห็นเฉพาะเครื่องมือของพิราบ คำสั่งลบถูกถามก่อน และไม่มีค่าลับในข้อความที่ส่งให้ AI
+
+ส่วนที่งานนี้แตะ:
+- งานของผู้ช่วยในชั้น application: บทสนทนา, การพักคำสั่งไว้จนผู้ใช้ตอบ, ระดับการถาม, ขอบเขตของการอนุญาต, การ์ดจากค่าจริง, การยอมครั้งแรก, บริบทของหน้าที่เปิด และรายการที่เปลี่ยน ตาม Q408 ถึง Q411, Q413, Q419, Q421 และ Q422: packages/application/src/assistant, packages/application/src/ports, packages/domain/src/settings.rs, e2e/tests/assistant_consent.rs, e2e/tests/assistant_hostile.rs, e2e/src/bin/fake-acp.rs
+- package agent ตัวเชื่อม Claude Code: หาโปรแกรม, อ่านสถานะ, เปิดหน้า Login, เริ่ม คุย หยุด, ตรวจรายชื่อเครื่องมือก่อนรับคำสั่งแรก และแปลข้อผิดพลาดกับโควตา ตาม Q402, Q404, Q405, Q413, Q415 และ Q424 · เริ่มหลังได้คำตอบจาก Anthropic ตาม T12: packages/agent, packages/README.md, packages/pirap/src, e2e/src/bin/fake-claude.rs, e2e/tests/assistant_sandbox.rs, e2e/tests/assistant_login.rs, e2e/tests/assistant_lifecycle.rs, e2e/tests/layers.rs, Cargo.toml
+- ตัวเชื่อม ACP สำหรับ Provider อื่นใน package เดียวกัน: รายชื่อโปรแกรมที่รู้จัก, ส่ง MCP แบบ stdio ของพิราบให้, คำขออนุญาตของ Provider เอง, คำเตือนเรื่องเครื่องมือในตัว และป้ายยังไม่ได้ทดสอบ ตาม Q404, Q406 และ Q425: packages/agent/src/acp, Cargo.toml
+- MCP ของแผง: pirap mcp --panel แบบ stdio ที่ส่งต่อไปแอป, token ต่อบทสนทนาที่ผูกกับ workspace เดียว, แบ่งหน้าผลที่ยาว, ไฟล์แนบ, show_in_app และ get_open_item ตาม Q411, Q420 และ Q423: packages/mcp, packages/pirap/src, packages/application/src/ports, e2e/tests/secret_leak.rs
+- หน้าจอ: แผง AI ทุกสถานะตามร่าง, ปุ่ม AI, ⌘J, ⌘K, ปรับความกว้าง, สองภาษา และการอ่านออกเสียงของข้อความที่ทยอยมา: packages/ui, packages/icons, packages/text, drafts/, tasks/perf-budgets.json, e2e/examples/perf
+- เก็บงานทั้งแอปให้ผ่านด่านรวมในแผนหลัก, README และภาพจริงแทนแบบร่างตาม Q56 ย้ายมาจากช่วง 6: README.md, README.th.md, docs/, packaging/, tasks/doc-shots.sh
+- ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG, DMG, หน้า docs ใหม่ ai.md, คำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI และตารางรุ่น: Cargo.toml, CHANGELOG.md, docs/, README.md, README.th.md
+
+การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
+- T1 Claude จริงทำงานให้จนเสร็จจากแผงในพิราบ: เปิด Pirap Dev.app กับ server ตัวอย่างของ axum-autodoc แล้วพิมพ์ให้ Claude Code ที่ Login ไว้: นำเข้าเอกสาร, สร้าง request ที่ขาด, ยิง, แก้ test ให้ผ่าน, ต่อเป็น Flow และสร้าง Mock ทำซ้ำ 3 บทสนทนาใหม่ (todo)
+- T2 Claude ในแผงใช้ได้เฉพาะเครื่องมือของพิราบ: cargo test -p pirap-e2e --test assistant_sandbox กับโปรแกรมจำลองที่รายงานเครื่องมือเกิน, ตั้ง hook และ MCP อื่นใน ~/.claude ของ home จำลอง แล้วรันหนึ่งครั้งกับ Claude Code จริงที่มี hook กับ MCP อื่นติดตั้งไว้ (todo)
+- T3 Login ได้โดยพิราบไม่แตะ token: cargo test -p pirap-e2e --test assistant_login กับโปรแกรมจำลอง: ไม่ได้ติดตั้ง, รุ่นเก่า, ยังไม่ Login, Login สำเร็จ, ยกเลิก, หมดอายุกลางบทสนทนา และใช้ API key แล้ว Login จริงหนึ่งครั้ง (todo)
+- T4 AI ถามก่อนตามระดับที่เลือก และเลี่ยงไม่ได้: cargo test -p pirap-e2e --test assistant_consent ทั้งสามระดับกับทุกเครื่องมือ และกับ Provider จำลองที่ไม่เคยขออนุญาต: อนุญาต, ปฏิเสธ, อนุญาตจนจบบทสนทนาแล้วเปลี่ยน method, host หรือ Environment, สิทธิ์ของ workspace ปิดอยู่, ปิดแผงหรือสลับ workspace ขณะถาม, ไม่ตอบ 10 นาที, กดอนุญาตหลังโปรแกรม AI เลิกรอ, เรียกซ้ำพร้อมกัน และส่งคำอธิบายที่ไม่ตรงกับค่าจริง แล้วลองรอ 10 นาทีหนึ่งครั้งกับ Claude Code จริง (todo)
+- T5 ค่าลับไม่ไปถึง AI: cargo test -p pirap-e2e --test secret_leak เพิ่มทาง: บันทึกทุก byte ที่โปรแกรม AI จำลองได้รับ ขณะสั่งเครื่องมือทุกตัวกับ workspace ที่มีค่าลับทุกที่เก็บ, คำตอบที่สะท้อนค่าลับ, ป้ายบริบทของหน้าที่เปิด และข้อผิดพลาด (todo)
+- T6 AI ที่ถูกหลอกหรือประสงค์ร้ายทำอันตรายไม่ได้: cargo test -p pirap-e2e --test assistant_hostile ให้ AI จำลองทำตามคำสั่งในเนื้อคำตอบของ server โดยไม่ขออนุญาต: ลบทุก request, ส่งค่าลับไป host อื่น, แก้ script, เปลี่ยนสิทธิ์, เรียก workspace อื่น, ใช้ token ของบทสนทนาที่จบแล้ว, เรียกเครื่องมือที่เว้นไว้, ส่งข้อความ 100 MB และเรียกเครื่องมือ 10,000 ครั้ง (todo)
+- T7 AI อื่นเชื่อมได้ตามมาตรฐาน ACP: cargo test -p pirap-agent --test acp กับ agent จำลองที่ใช้ crate ทางการ: เริ่ม, ส่งข้อความ, ขออนุญาต, ยกเลิก, MCP แบบ stdio, ต้อง Login ก่อน, รุ่น protocol ไม่ตรง และข้อความผิดรูป (todo)
+- T8 หยุดแล้วหยุดจริง ไม่มีโปรแกรมค้าง: cargo test -p pirap-e2e --test assistant_lifecycle: หยุดกลางข้อความ, หยุดขณะ request วิ่งอยู่, โปรแกรม AI ตายเอง, เปลี่ยน workspace, ปิดหน้าต่าง, ปิดแอป และ kill แอป (todo)
+- T9 หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง: cargo test -p pirap-ui --test assistant แล้วเปิด Pirap Dev.app เทียบกับร่าง ai ทั้ง 13 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 ดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด และใช้ VoiceOver หนึ่งรอบ (todo)
+- T10 แผงไม่ทำให้แอปช้า: ./tasks/perf.sh เพิ่มแถว: ข้อความทยอยมา 200 ชิ้นต่อวินาที, บทสนทนา 500 ขั้น และแผงเปิดว่าง (todo)
+- T11 ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ: ./tasks/check.sh, hamcache:review รวมด้านความปลอดภัยของ MCP กับ process, comments.py --check และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม (todo)
+- T12 ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic: ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น (todo)
+- T13 รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้: ./tasks/release-check.sh 0.8.0 แล้ว 1.0.0, ./tasks/package-dmg.sh แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้ (todo)
+
+คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
+1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
+2. คุยทีละเรื่องตามลำดับ: อธิบายสั้นๆ ว่าตอนนี้เลือกอะไรไว้ เพราะอะไร และกระทบส่วนไหนของงาน เสนอทางเลือก รวมถึงคงแบบเดิม แต่ละทางบอกข้อดี ข้อเสีย และสิ่งที่ต้องแก้ บอกว่าคุณแนะนำทางไหน แล้วถามว่าผมอยากได้แบบไหน
+3. ถามต่อจนเข้าใจตรงกันก่อนไปเรื่องถัดไป ถ้าคำตอบเรื่องหนึ่งกระทบอีกเรื่อง ให้บอกผม
+
+เมื่อคุยครบทุกเรื่องแล้ว:
+- เรื่องที่ผมคงแบบเดิม: บันทึกคำตอบว่าผมยืนยัน ด้วยคำสั่ง settle ของ work tool
+- เรื่องที่ผมเปลี่ยน: หาทุกจุดที่พึ่งการตัดสินใจเดิม ทั้งโค้ด test และเอกสาร แล้วแก้เฉพาะจุดเหล่านั้น รันการทดสอบที่เกี่ยวข้องซ้ำ ถ้ายังไม่มีข้อไหนพิสูจน์แบบใหม่ให้เพิ่มหนึ่งข้อ บันทึกคำตอบใหม่ด้วยคำสั่ง settle แก้ส่วนที่เปลี่ยนตาม และถ้า .hamcache/memory/ บันทึกเรื่องนั้นไว้ ให้แก้ให้ตรงกัน
+- เรื่องที่ผมยังไม่ตัดสิน: ปล่อยให้เปิดรอไว้ตามเดิม
+- สุดท้ายสรุปว่าเปลี่ยนอะไร ตรวจอย่างไร และมีอะไรที่ยังไม่ได้ตรวจ</code></pre></details>
+    <article class="ask" data-ask="open">
+      <h3>Login ผ่าน Claude Code ตัวจริงในเครื่อง แทนปุ่ม Login ของพิราบเอง ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> ได้ ตาม Q402</p>
+      <p><b>เพราะ:</b> Anthropic ไม่ให้แอปอื่นทำ Login บัญชี Claude เอง อีกทางคือให้ผู้ใช้กรอก API key ในพิราบ ซึ่งจ่ายแยกจากแพ็กเกจและพิราบต้องเก็บ key</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>AI ยังแตะค่าลับ, การอนุมัติ, Terminal, cookie และ git ไม่ได้ แม้เป็น Full AI ใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ตาม Q407</p>
+      <p><b>เพราะ:</b> คุณเคยตัดสินข้อเหล่านี้ไว้ การเปิด commit ให้ AI ทำได้โดยถามก่อน แต่ต้องแก้กฎของโปรเจ็ค</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>ทำ MCP กับแผง AI หลังช่วง 5 ตามลำดับเดิม หรือเลื่อนขึ้นมาก่อน Flows</h3>
+      <p><b>เลือกไว้:</b> ตามลำดับเดิม ตาม Q416</p>
+      <p><b>เพราะ:</b> ลำดับช่วง 1 ถึง 6 เป็นข้อที่คุณตอบเอง ถ้าเลื่อนขึ้นมา คนได้ใช้ AI เร็วขึ้นสองรุ่นและทุกช่วงถัดไปมีเครื่องมือ AI ตั้งแต่วันแรก แต่ Flows กับ Load test ออกช้าลง</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>ร่างหน้าจอ AI ใช้แบบนี้ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้</p>
+      <p><b>เพราะ:</b> กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>ใครถาม Anthropic ว่าพิราบเปิด Claude Code ของผู้ใช้ในแผงได้</h3>
+      <p><b>เลือกไว้:</b> คุณ ก่อนเริ่มงาน 2 ของช่วงนี้ ตามการทดสอบ T12</p>
+      <p><b>เพราะ:</b> หน้าเงื่อนไขห้ามส่งคำขอผ่านโควตาของผู้ใช้แทนผู้ใช้ แต่ไม่ห้ามผู้ใช้ Login ใน Claude Code ตัวจริง จึงตีความได้สองทาง ถ้าได้คำตอบว่าไม่ได้ ยังใช้ Claude จากข้างนอกผ่าน MCP ได้</p>
+    </article>
+  </div>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 70 · เชื่อม AI อย่างไร และ Login ได้แค่ไหน</h3>
+    <div class="q" id="q401">
+      <p><b>Q401</b> · พิราบต้องเชื่อม AI แบบไหน</p>
+      <p class="answer"><b>เลือก</b> ผู้ใช้เลือกเองว่าจะต่อ AI ตัวไหน แล้วให้ AI สั่งพิราบทุกอย่างผ่าน MCP พิราบต้องใช้ได้ดีทั้งกับคนและกับ AI · ทดสอบได้เฉพาะ Claude <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q402">
+      <p><b>Q402</b> · Login ด้วยบัญชี Claude ในพิราบได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> ใช้ Claude Code ที่ผู้ใช้ Login เอง</p>
+      <p class="answer"><b>เลือก</b> ได้โดยผ่าน Claude Code ตัวจริงในเครื่อง · กด Login แล้วพิราบสั่ง <code>claude auth login</code> ของโปรแกรมนั้น ผู้ใช้ Login บนหน้าเว็บของ Anthropic แล้วกลับมาใช้ต่อ · พิราบอ่านแค่ว่า Login แล้วหรือยังจาก <code>claude auth status</code> ไม่อ่าน ไม่เก็บ และไม่ส่งต่อ token หรืออีเมล · ไม่ทำหน้า Login บัญชี Claude ของพิราบเอง เพราะ Anthropic ไม่อนุญาตให้แอปอื่นทำ · บัญชีแบบ API key ที่ตั้งไว้ใน Claude Code ใช้ได้เหมือนกัน และพิราบไม่มีช่องกรอก API key <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+    </div>
+    <div class="q" id="q403">
+      <p><b>Q403</b> · คุยกับ AI ที่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> มีทั้งสองทาง</p>
+      <p class="answer"><b>เลือก</b> สองทางที่ใช้ MCP ชุดเดียวกัน: แผง AI ในพิราบ และโปรแกรม AI ข้างนอก เช่น Claude Code หรือ Claude Desktop ที่ติดตั้ง MCP ไว้ตามช่วง 6 · ทางที่สองใช้ได้แม้แผงในแอปมีปัญหาหรือผู้ใช้ไม่เปิดแผง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q404">
+      <p><b>Q404</b> · พิราบคุยกับโปรแกรม AI ด้วยอะไร</p>
+      <p class="advice"><b>แนะนำ</b> ตรงสำหรับ Claude และ ACP สำหรับตัวอื่น</p>
+      <p class="answer"><b>เลือก</b> Claude Code คุยตรงด้วย <code>claude -p</code> แบบ stream-json เพราะใช้โปรแกรมที่ผู้ใช้มีอยู่แล้วโดยไม่แก้และไม่ต้องติดตั้งเพิ่ม · AI อื่นใช้ Agent Client Protocol (ACP) ซึ่งเป็นมาตรฐานเปิดที่ Gemini CLI, Codex และ Copilot CLI รองรับ พิราบจึงเขียนตัวเชื่อมครั้งเดียว · ไม่ใช้ตัวแปลง ACP ของ Claude เพราะต้องมี Node หรือดาวน์โหลดโปรแกรมเพิ่ม และสร้างบน Agent SDK ซึ่งห้ามเสนอ Login บัญชี Claude <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+    </div>
+    <div class="q" id="q405">
+      <p><b>Q405</b> · Claude ในแผงแตะอะไรในเครื่องได้</p>
+      <p class="advice"><b>แนะนำ</b> ปิดเครื่องมืออื่นทั้งหมด</p>
+      <p class="answer"><b>เลือก</b> เฉพาะเครื่องมือของพิราบ · เปิดด้วย <code>--tools ""</code>, <code>--strict-mcp-config</code> และ <code>--setting-sources ""</code> จึงไม่มี terminal, ไม่อ่านหรือเขียนไฟล์เอง และไม่โหลด hook หรือ MCP อื่นของผู้ใช้ · พิราบตรวจรายชื่อเครื่องมือที่ Claude รายงานตอนเริ่ม ถ้ามีตัวที่ไม่ใช่ของพิราบ ให้ปิดทันทีและบอกผู้ใช้ · ทำงานในโฟลเดอร์ว่างนอก workspace <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+    </div>
+    <div class="q" id="q406">
+      <p><b>Q406</b> · AI อื่นที่มีเครื่องมือของตัวเองกันอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> เตือนและให้ผู้ใช้ยอม</p>
+      <p class="answer"><b>เลือก</b> พิราบปิดเครื่องมือในตัวของ AI ผ่าน ACP ไม่ได้ จึงบอกก่อนเชื่อมว่า AI ตัวนี้อาจอ่านไฟล์ในเครื่องเองได้ รวมไฟล์ค่าลับ และต้องกดยอมหนึ่งครั้งต่อ AI หนึ่งตัว · เปิดในโฟลเดอร์ว่าง ไม่ให้สิทธิ์ไฟล์หรือ terminal ผ่าน ACP และคำขออนุญาตทุกข้อขึ้นในแผง · ติดป้ายว่า ยังไม่ได้ทดสอบ จนกว่าจะมีคนลองจริง <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 71 · AI ทำอะไรได้ และใครเป็นคนตัดสิน</h3>
+    <div class="q" id="q407">
+      <p><b>Q407</b> · คำว่า AI ทำได้ทุกอย่าง กว้างแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> ครบทุกอย่าง ยกเว้นรายการที่คนต้องตัดสินเอง</p>
+      <p class="answer"><b>เลือก</b> ทุกอย่างที่ผู้ใช้ทำกับงานใน workspace ต้องมีเครื่องมือ MCP และมี test ที่ล้มเมื่อเพิ่มความสามารถใหม่โดยไม่มีเครื่องมือ · เว้นไว้ตามที่คุณตัดสินแล้ว: เห็นค่าลับ (Q22), อนุมัติหรือเปลี่ยนสิทธิ์ให้ตัวเอง (Q14 และแผนหลัก), Terminal (Q123), cookie (Q126), เลือกไฟล์ certificate (Q118) และ commit, stage หรือสลับ branch ซึ่งเป็นของคนกดเท่านั้น · รายการที่เว้นอยู่ในโค้ดที่เดียวพร้อมเหตุผล และหน้า MCP แสดงให้ผู้ใช้เห็น <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/application</code> <code>drafts/mcp.html</code></p>
+    </div>
+    <div class="q" id="q408">
+      <p><b>Q408</b> · AI ต้องถามก่อนเมื่อไร</p>
+      <p class="advice"><b>แนะนำ</b> สามแบบ เริ่มที่ถามก่อนทำ</p>
+      <p class="answer"><b>เลือก</b> เลือกได้สามแบบในแผง: ดูอย่างเดียว, ถามก่อนทำ และ ทำเองตามสิทธิ์ · เริ่มที่ ถามก่อนทำ คืออ่านได้เลย ส่วนยิง แก้ รัน และลบ ถามทุกครั้ง โดยเลือก อนุญาตแบบนี้จนจบบทสนทนา ได้ ยกเว้นลบ · ทำเองตามสิทธิ์ ใช้สิทธิ์ของ workspace ในเมนู MCP และยังถามก่อนลบกับก่อนรัน load test · ทุกแบบยังติดกฎปลายทางใหม่ของค่าลับและ script ที่ AI แก้ ซึ่งอนุมัติได้ในหน้าเดิมเท่านั้น <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/assistant</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q409">
+      <p><b>Q409</b> · ข้อความจาก server หลอกให้ AI ทำสิ่งอื่นได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> ให้ชั้นสิทธิ์เป็นตัวกัน</p>
+      <p class="answer"><b>เลือก</b> เนื้อคำตอบ เอกสาร และไฟล์ import ถูกส่งให้ AI เป็นข้อมูลพร้อมป้ายบอกที่มา · แต่ไม่ถือว่าป้ายกันได้ สิ่งที่กันจริงคือสิทธิ์, การถามก่อน และกฎค่าลับในชั้น application ซึ่งไม่เชื่อคำพูดของ AI · การ์ดขออนุญาตแสดงสิ่งที่จะทำจากค่าจริงที่พิราบได้รับ ไม่ใช่คำอธิบายที่ AI เขียน <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q410">
+      <p><b>Q410</b> · ข้อมูลอะไรออกไปหา AI และสโลแกนยังจริงไหม</p>
+      <p class="advice"><b>แนะนำ</b> ปิดไว้ก่อน และบอกตรงๆ</p>
+      <p class="answer"><b>เลือก</b> ปิดไว้ตั้งแต่แรก ผู้ใช้ที่ไม่เปิด AI ไม่มีอะไรเปลี่ยน · ก่อนใช้ครั้งแรกบอกว่า ข้อความที่พิมพ์ กับ request และคำตอบที่ AI เปิดดู ไปที่ผู้ให้บริการของ AI ตัวนั้น ส่วนค่าลับเป็น *** · พิราบเองยังไม่ติดต่อ server ของ AI โปรแกรม AI ของผู้ใช้เป็นคนส่ง · หน้าแรกของ docs กับคำถาม พิราบส่งข้อมูลของฉันไปที่ไหนไหม ต้องเพิ่มกรณี AI ในรุ่นเดียวกัน <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>docs/index.md</code></p>
+    </div>
+    <div class="q" id="q411">
+      <p><b>Q411</b> · AI ทำงานแล้วผู้ใช้เห็นอะไร</p>
+      <p class="advice"><b>แนะนำ</b> เห็นทุกขั้นและย้อนได้</p>
+      <p class="answer"><b>เลือก</b> ทุกขั้นเป็นแถวในแผง: เครื่องมือ, ชื่อสิ่งที่ทำ และผล กดเพื่อดูรายละเอียด · AI เปิด request, Flow หรือผลให้ดูในพื้นที่หลักได้ แต่ไม่แย่ง focus จากช่องที่ผู้ใช้กำลังพิมพ์ · AI รู้ว่าผู้ใช้เปิดหน้าไหนอยู่ จากป้ายบริบทเหนือช่องพิมพ์ซึ่งเอาออกได้ · จบแล้วมีรายการที่เปลี่ยนพร้อมปุ่มดูความต่างกับคืนค่าเดิม · ร่างที่ผู้ใช้แก้ค้างไม่ถูกทับตามช่วง 6 <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>packages/application</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 72 · หน้าจอ การเก็บข้อมูล และลำดับของช่วง</h3>
+    <div class="q" id="q412">
+      <p><b>Q412</b> · แผง AI อยู่ตรงไหน</p>
+      <p class="advice"><b>แนะนำ</b> แผงขวา ไม่เพิ่มเมนู</p>
+      <p class="answer"><b>เลือก</b> ด้านขวาของพื้นที่หลัก เปิดและปิดด้วยปุ่ม AI บนแถบบนหรือ ⌘J ใช้ได้กับทุกเมนู กว้าง 320 ถึง 520 px เริ่มที่ 380 · เมนูซ้ายไม่เปลี่ยน · ใช้ชื่อ AI และเขียนชื่อ Claude Code เป็นตัวหนังสือธรรมดา ไม่ใช้โลโก้ เพราะ Anthropic ไม่ให้ใช้ชื่อหรือโลโก้เป็นชื่อฟีเจอร์ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell</code> <code>packages/ui/src/actions.rs</code> <code>drafts/ai.html</code></p>
+    </div>
+    <div class="q" id="q413">
+      <p><b>Q413</b> · บทสนทนาเก็บที่ไหน และโปรแกรม AI อยู่นานแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> ไม่เก็บ</p>
+      <p class="answer"><b>เลือก</b> อยู่ในหน่วยความจำ ไม่ลงไฟล์ ไม่ลง workspace และสั่ง Claude Code ไม่ให้บันทึก session · สิ่งที่ AI ทำยังลง History ตามช่วง 6 · โปรแกรม AI เริ่มเมื่อส่งข้อความแรก และปิดเมื่อเริ่มบทสนทนาใหม่ เปลี่ยน workspace หรือปิดแอป · หนึ่งหน้าต่างมีหนึ่งบทสนทนา <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/application</code></p>
+    </div>
+    <div class="q" id="q414">
+      <p><b>Q414</b> · แผงต่อ MCP อย่างไรตอนสวิตช์ MCP ปิดอยู่</p>
+      <p class="advice"><b>แนะนำ</b> MCP ในตัวแอปสำหรับแผง</p>
+      <p class="answer"><b>เลือก</b> แอปเปิด MCP ของตัวเองให้แผงนี้เท่านั้น ที่ port สุ่มบน 127.0.0.1 ด้วย token ใช้ครั้งเดียวต่อบทสนทนา ในไฟล์ชั่วคราวสิทธิ์ 0600 ที่ลบเมื่อจบ จึงไม่ต้องเปิดบริการเบื้องหลัง · ใช้ชั้นสิทธิ์และเครื่องมือชุดเดียวกับช่วง 6 · เครื่องมือสำหรับถามผู้ใช้มีเฉพาะทางนี้ และ AI มองไม่เห็น <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/agent</code></p>
+    </div>
+    <div class="q" id="q415">
+      <p><b>Q415</b> · รุ่นของโมเดลและค่าใช้จ่าย</p>
+      <p class="advice"><b>แนะนำ</b> ใช้ของบัญชีผู้ใช้</p>
+      <p class="answer"><b>เลือก</b> มี dropdown เลือกโมเดล เริ่มที่ค่าเริ่มต้นของโปรแกรม AI · ใช้โควตาหรือเงินของบัญชีผู้ใช้เอง พิราบไม่คิดเงินและไม่แสดงราคา · โควตาหมดแล้วบอกข้อความกับเวลาที่ใช้ได้อีก ตามที่โปรแกรม AI ส่งมา <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q416">
+      <p><b>Q416</b> · ทำเมื่อไร และได้เลขรุ่นอะไร</p>
+      <p class="advice"><b>แนะนำ</b> ต่อจากช่วง 6</p>
+      <p class="answer"><b>เลือก</b> ต่อจากช่วง 6 เพราะใช้ MCP ของช่วงนั้น · ช่วง 6 ออก 0.7.0 ช่วงนี้ออก 0.8.0 แล้วเป็น 1.0.0 · งานเก็บทั้งแอปและด่านรวมของแผนหลักย้ายจากช่วง 6 มาท้ายช่วงนี้ เพราะต้องทำหลังความสามารถสุดท้าย · ตั้งแต่ช่วง 7 เป็นต้นไป ทุกช่วงเขียนความสามารถเป็นคำสั่งในชั้น application ที่ MCP เรียกต่อได้ทันที <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>CHANGELOG.md</code> <code>docs/guide/status.md</code> <code>docs/guide/versions.md</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 73 · ตำแหน่งของปุ่ม AI</h3>
+    <div class="q" id="q417">
+      <p><b>Q417</b> · ปุ่มเปิดแผง AI อยู่ตรงไหน</p>
+      <p class="answer"><b>เลือก</b> บนแถบบน ติดกับปุ่มเปลี่ยนธีม โดยอยู่ซ้ายของปุ่มธีม และอยู่ที่เดิมทุกเมนู <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell</code> <code>drafts/ai.html</code></p>
+    </div>
+    <div class="q" id="q418">
+      <p><b>Q418</b> · ใช้คำว่า AI หรือ Provider</p>
+      <p class="advice"><b>แนะนำ</b> Provider ที่ช่องเลือก และ AI ที่ปุ่ม</p>
+      <p class="answer"><b>เลือก</b> ช่องเลือกในแผงเขียนว่า Provider ตามที่ผู้ใช้เสนอ เพราะบอกว่ากำลังเลือกอะไร · ปุ่มบนแถบบนยังเขียนว่า AI เพราะคนที่ยังไม่เคยใช้ต้องรู้ว่ากดแล้วได้อะไร <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/text</code> <code>drafts/ai.html</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 74 · ช่องโหว่ของแผง AI ที่ผู้ตรวจอิสระพบ</h3>
+    <div class="q" id="q419">
+      <p><b>Q419</b> · ใครเป็นคนหยุดรอคำตอบของผู้ใช้</p>
+      <p class="advice"><b>แนะนำ</b> ถามในพิราบที่เดียว</p>
+      <p class="answer"><b>เลือก</b> พิราบเอง ไม่ใช่โปรแกรม AI: ชั้น application พักทุกคำสั่งยิง แก้ รัน และลบไว้จนกว่าผู้ใช้ตอบในการ์ด แล้วจึงทำหรือตอบว่าผู้ใช้ไม่อนุญาต · ใช้กับ Provider ทุกตัวเหมือนกัน แม้ตัวที่ไม่ขออนุญาตเลย เพราะ ACP ไม่บังคับให้ขอ · แทนการใช้ <code>--permission-prompt-tool</code> ใน Q405 และ Q414 จึงไม่มีเครื่องมือถามผู้ใช้แยก · ลองแล้ว Claude Code รอคำตอบของเครื่องมือได้เกิน 80 วินาที <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/assistant</code> <code>packages/mcp</code></p>
+    </div>
+    <div class="q" id="q420">
+      <p><b>Q420</b> · Provider ต่อเข้า MCP ของแผงอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> stdio ทุกตัว</p>
+      <p class="answer"><b>เลือก</b> ทุกตัวใช้ stdio ด้วยคำสั่ง <code>pirap mcp --panel</code> ซึ่งส่งต่อไปที่แอปที่เปิดอยู่ เพราะ stdio เป็นแบบเดียวที่ ACP บังคับให้ทุกตัวรับ · token ผูกกับบทสนทนาและ workspace เดียว เรียก workspace อื่นแล้วถูกปฏิเสธ · token อยู่ในไฟล์ 0600 ไม่อยู่ใน argv · แทนวิธีต่อ port ตรงใน Q414 <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/agent</code></p>
+    </div>
+    <div class="q" id="q421">
+      <p><b>Q421</b> · สิทธิ์ในเมนู MCP มีผลกับแผงไหม</p>
+      <p class="advice"><b>แนะนำ</b> การ์ดที่ผู้ใช้กดแทนสิทธิ์ได้ครั้งต่อครั้ง</p>
+      <p class="answer"><b>เลือก</b> สิทธิ์ใน Q13 กับ Q14 คุม AI จากข้างนอก ซึ่งคุณอาจไม่ได้อยู่หน้าจอ · ในแผง การกด ใช้กับ workspace นี้ คือการอนุญาต workspace นั้น และการ์ดที่คุณกดทีละครั้งทำสิ่งที่สิทธิ์ปิดไว้ได้ เช่น แก้ไฟล์ โดยไม่เปิดสิทธิ์นั้นให้ใคร · ระดับ ทำเอง ไม่ถามเฉพาะสิ่งที่สิทธิ์เปิดไว้ ที่ปิดไว้ยังถาม <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/assistant</code></p>
+    </div>
+    <div class="q" id="q422">
+      <p><b>Q422</b> · อนุญาตจนจบบทสนทนา กว้างแค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> แคบเท่าที่การ์ดแสดง</p>
+      <p class="answer"><b>เลือก</b> การยิง: method, host และ Environment เดียวกับการ์ดนั้น · การแก้: ชนิดเดียวกัน เช่น request · ลบและ load test ถามทุกครั้งในทุกระดับ ไม่มีช่องให้ติ๊ก · การ์ดเขียนขอบเขตเต็ม เช่น ไม่ต้องถามอีกสำหรับ POST ไป localhost:3000 ใน dev <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/assistant</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q423">
+      <p><b>Q423</b> · ผลที่ยาวและไฟล์จากเครื่องส่งให้ AI อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> แบ่งหน้า และให้ผู้ใช้แนบไฟล์</p>
+      <p class="answer"><b>เลือก</b> เครื่องมือทุกตัวตอบไม่เกิน 40,000 ตัวอักษรต่อครั้ง ที่เหลือขอหน้าถัดไปได้ เพราะลองแล้ว Claude Code เขียนผลที่ยาวเกินลง ~/.claude แม้สั่งไม่ให้บันทึก session · ไฟล์ในเครื่องเข้าได้ทางปุ่มแนบไฟล์ที่ผู้ใช้เลือกเองเท่านั้น แล้ว AI อ้างถึงด้วยชื่อที่พิราบให้ ไม่ใช่ที่อยู่ไฟล์ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mcp</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q424">
+      <p><b>Q424</b> · ตรวจรายชื่อเครื่องมือของ Claude เมื่อไร</p>
+      <p class="advice"><b>แนะนำ</b> ตรวจก่อนรับคำสั่งแรก</p>
+      <p class="answer"><b>เลือก</b> ลองแล้วรายชื่อมาหลังส่งข้อความแรก จึงแทนคำว่า ตอนเริ่ม ใน Q405: พิราบไม่รับคำสั่งและไม่แสดงข้อความใดจนกว่าจะเห็นรายชื่อ ถ้ามีตัวที่ไม่ใช่ของพิราบ ให้ปิดโปรแกรมทันที · ไม่อ้างว่ากัน hook ที่องค์กรบังคับใช้ได้ เพราะธงนี้ปิดเฉพาะของผู้ใช้และโปรเจ็ค <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+    </div>
+    <div class="q" id="q425">
+      <p><b>Q425</b> · คำเตือนของ Provider ที่มีเครื่องมือในตัวต้องบอกอะไร</p>
+      <p class="advice"><b>แนะนำ</b> บอกครบทั้งอ่าน แก้ และรัน</p>
+      <p class="answer"><b>เลือก</b> บอกว่าอาจอ่าน แก้ และลบไฟล์ หรือรันคำสั่งในเครื่องได้เอง รวมถึงไฟล์ค่าลับและไฟล์ที่พิราบจำการอนุมัติ การถามก่อนของพิราบคุมได้เฉพาะเครื่องมือของพิราบ · บอกด้วยว่าข้อมูลส่งไปที่ผู้ให้บริการใด เหมือนหน้าก่อนใช้ครั้งแรก · โปรแกรม AI ข้างนอกในช่วง 6 อยู่ในข้อจำกัดเดียวกันตามที่แผนหลักยอมรับไว้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui</code> <code>drafts/ai.html</code></p>
+    </div>
+    <div class="q" id="q426">
+      <p><b>Q426</b> · ถาม Anthropic เมื่อไร และถ้าคำตอบคือไม่ได้</p>
+      <p class="advice"><b>แนะนำ</b> ถามก่อนลงมือ</p>
+      <p class="answer"><b>เลือก</b> ถามก่อนเริ่มงาน 2 ไม่ใช่ก่อนออกรุ่น · คำถามต้องอ้างข้อที่ห้ามส่งคำขอผ่านโควตา Free, Pro, Max หรือ Ultra แทนผู้ใช้, ปุ่มที่เปิด <code>claude auth login</code> และใครต้องยอมรับ Commercial Terms · ถ้าไม่ได้ ช่วงนี้เหลือการใช้ Claude จากข้างนอกผ่าน MCP ของช่วง 6 และ Done check เปลี่ยนเป็น Claude Code ใน terminal สร้าง ยิง และต่อ Flow ผ่าน MCP ได้ครบ ส่วนแผงรอจนมี Provider ที่ทดสอบได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/agent</code></p>
+    </div>
+  </div>
+  <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
+  <ul>
+    <li>Anthropic ไม่อนุญาตให้แอปอื่นเสนอ Login บัญชี Claude หรือเก็บ token แต่ไม่ห้ามผู้ใช้ Login ใน Claude Code ตัวจริงที่ไม่ถูกแก้ · ที่มา: code.claude.com/docs/en/legal-and-compliance อ่านเมื่อ 2027-01-02</li>
+    <li>หน้าเดียวกันบอกว่า การติดตั้งหรือรัน Claude Code ในผลิตภัณฑ์ต้องยอมรับ Commercial Terms, ห้ามปิดวิธี Login ใด และห้ามใช้ชื่อหรือโลโก้เป็นชื่อฟีเจอร์ · ไม่ได้พูดถึงแอป desktop ที่เปิด Claude Code ของผู้ใช้เองโดยตรง จึงต้องถาม Anthropic ก่อนออกรุ่น</li>
+    <li><code>claude -p</code> ยังใช้โควตาของแพ็กเกจผู้ใช้ การแยกโควตาที่เคยประกาศถูกพักไว้และไม่มีวันใหม่ · ที่มา: support.claude.com/en/articles/15036540 อ่านเมื่อ 2027-01-02</li>
+    <li>ลองจริงกับ Claude Code 2.1.358 ในเครื่องนี้: เปิดด้วยธงใน Q405 แล้วรายชื่อเครื่องมือมีเฉพาะของ MCP จำลองชื่อ pirap, คำสั่งที่ไม่ได้อนุญาตไว้ถูกส่งไปถามที่เครื่องมือของ <code>--permission-prompt-tool</code> พร้อมชื่อและค่าจริง และเมื่อตอบปฏิเสธ คำสั่งนั้นไม่ถูกเรียก</li>
+    <li>ในการลองนั้น Claude ไม่เห็นเครื่องมือที่ใช้ถามผู้ใช้ในรายชื่อเครื่องมือของมัน</li>
+    <li><code>claude auth status</code> ตอบ JSON ที่มี loggedIn และ authMethod กับอีเมลและชื่อองค์กร พิราบต้องอ่านเฉพาะสองช่องแรก · ลองในเครื่องนี้</li>
+    <li>ACP มี crate ภาษา Rust ชื่อ <code>agent-client-protocol</code> 5.10.0 (Apache-2.0) ใน github.com/agentclientprotocol/rust-sdk และ agent ทุกตัวต้องรับ MCP แบบ stdio · ที่มา: crates.io และ agentclientprotocol.com/protocol/session-setup อ่านเมื่อ 2027-01-02</li>
+    <li>claude.ai บนเว็บต่อ MCP ที่ localhost ไม่ได้ เพราะเชื่อมจาก cloud ของ Anthropic ส่วน Claude Desktop ต่อ MCP ในเครื่องได้ · ที่มา: support.claude.com/en/articles/11175166 และ 10949351</li>
+    <li>ลองกับ Claude Code 2.1.358: เครื่องมือที่ใช้เวลา 80 วินาทีก่อนตอบยังได้ผลตามปกติ, ผลยาว 101,798 ตัวอักษรถูกเขียนลง ~/.claude/projects ทั้งที่ใช้ <code>--no-session-persistence</code> และ Claude อ่านไม่ได้, ไม่มีรายชื่อเครื่องมือออกมาใน 15 วินาทีก่อนส่งข้อความแรก</li>
+    <li>หน้า legal-and-compliance ห้ามแอปอื่นส่งคำขอผ่านโควตา Free, Pro, Max หรือ Ultra แทนผู้ใช้ และบอกด้วยว่าไม่ห้ามผู้ใช้ Login ใน Claude Code ที่ไม่ถูกแก้ สองประโยคนี้ไม่ตอบกรณีของพิราบตรงๆ</li>
+  </ul>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
+</section>
+
+<section id="design">
+  <h2>การออกแบบ</h2>
+  <p>พิราบเป็นเครื่องมือ ส่วน AI เป็นคนคิด สองทางเข้าใช้ MCP ชุดเดียวกัน และสิทธิ์ การถามก่อน กับกฎค่าลับอยู่ในชั้น application ซึ่งไม่เชื่อคำพูดของ AI</p>
+  <figure class="draft">
+    <figcaption><a href="../drafts/ai.html">แผง AI ตั้งแต่เลือก AI จนทำงานเสร็จ</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="../drafts/ai.html" title="แผง AI ทุกสถานะ" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <h3>สองทางที่ AI ใช้พิราบ</h3>
+  <table>
+    <thead><tr><th scope="col">เรื่อง</th><th scope="col">แผง AI ในพิราบ (ช่วง 8)</th><th scope="col">โปรแกรม AI ข้างนอก (ช่วง 6)</th></tr></thead>
+    <tbody>
+      <tr><td>คุยที่ไหน</td><td>ในพิราบ ข้างงานที่เปิดอยู่</td><td>Claude Code, Claude Desktop, Codex หรือ VS Code</td></tr>
+      <tr><td>เปิดพิราบไว้ไหม</td><td>ต้องเปิด</td><td>ไม่ต้อง</td></tr>
+      <tr><td>Login</td><td>ของ Claude Code ในเครื่อง</td><td>ของโปรแกรมนั้นเอง</td></tr>
+      <tr><td>เครื่องมือของ Claude</td><td>ของพิราบเท่านั้น</td><td>ของพิราบ และของโปรแกรมนั้น</td></tr>
+      <tr><td>ใครถามก่อนทำ</td><td>พิราบ ตามระดับที่เลือก กับทุก Provider</td><td>โปรแกรมนั้น และสิทธิ์ในเมนู MCP</td></tr>
+      <tr><td>กฎค่าลับ ผ่านเครื่องมือของพิราบ</td><td colspan="2">เหมือนกัน: AI เห็นเป็น *** และส่งไป host ใหม่ไม่ได้จนกว่าคุณอนุมัติ</td></tr>
+      <tr><td>อ่านไฟล์ค่าลับเองได้ไหม</td><td>Claude ไม่ได้ ส่วน Provider อื่นอาจได้</td><td>ได้ ถ้าโปรแกรมนั้นอ่านไฟล์ในเครื่องได้</td></tr>
+    </tbody>
+  </table>
+  <h3>Claude Code เปิดอย่างไร</h3>
+  <p>ลองแล้วกับ MCP จำลอง คำสั่งที่ต้องถามผู้ใช้ค้างอยู่ในพิราบจนกว่าจะตอบ</p>
+  <pre><code>claude -p --input-format stream-json --output-format stream-json --verbose
+  --strict-mcp-config --mcp-config &lt;ไฟล์ชั่วคราว 0600&gt;
+  --tools "" --setting-sources "" --disable-slash-commands
+  --allowedTools mcp__pirap
+  --no-session-persistence</code></pre>
+  <p>ไม่ใช้ <code>--bare</code> เพราะแบบนั้นไม่อ่าน Login ของบัญชี Claude</p>
+</section>
+
+<section id="try">
+  <h2>ลองใช้</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+</section>
+
+<section id="verify">
+  <h2>หลักฐาน</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+</section>
+
+<section id="next">
+  <h2>ส่งมอบและขั้นต่อไป</h2>
+  <ul>
+    <li>เริ่มสร้างเมื่อช่วง 6 ผ่านครบทุกข้อ และคุณสั่ง</li>
+    <li>ก่อนเริ่ม: ดูร่างหน้าจอ ตอบเรื่องที่รออยู่ใน การตัดสินใจ และถาม Anthropic เรื่องการเปิด Claude Code ในแผง</li>
+    <li>ถ้า Anthropic ตอบว่าไม่ได้: ตัด Claude ออกจากแผง คงแผงไว้ให้ AI ที่ใช้ ACP และใช้ Claude จากข้างนอกผ่าน MCP ของช่วง 6</li>
+    <li>ไว้รุ่นถัดไป: เก็บบทสนทนาข้ามการปิดแอป, หลายบทสนทนาพร้อมกัน, แนบรูป, โมเดลที่รันในเครื่อง และแผงในหน้าต่างแยก</li>
+  </ul>
+</section>
+
+<section id="context">
+  <h2>บริบท</h2>
+  <ul>
+    <li>ช่วง 6 มี MCP กับสิทธิ์, คำถามก่อนส่งค่าลับไป host ใหม่ และการอนุมัติ script อยู่แล้ว ช่วงนี้เพิ่มคนคุยฝั่งในแอปกับการถามก่อนทำ</li>
+    <li>คำถามของช่วงนี้เริ่มที่ Q401 และรอบที่ 70 เพื่อไม่ชนกับช่วง 3 และช่วง 7</li>
+    <li>เครื่องที่ใช้พัฒนามี Claude Code และ Copilot CLI แต่ผู้ใช้ทดสอบได้เฉพาะ Claude</li>
+  </ul>
+</section>
+
+<section id="glossary">
+  <h2>คำศัพท์</h2>
+  <p><b>AI panel</b>, <b>Provider</b> และ <b>MCP</b> อยู่ใน <a href="../../../memory/GLOSSARY.md">อภิธานศัพท์</a> · <b>ACP</b> (Agent Client Protocol) คือมาตรฐานเปิดที่แอปใช้คุยกับโปรแกรม AI ในเครื่อง · <b>stream-json</b> คือการส่งข้อความเป็น JSON ทีละบรรทัดของ Claude Code</p>
+</section>
+
+<section id="units">
+  <h2 id="units-title">งานย่อย</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="units-title">
+  <table>
+    <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>งานของผู้ช่วยในชั้น application: บทสนทนา, การพักคำสั่งไว้จนผู้ใช้ตอบ, ระดับการถาม, ขอบเขตของการอนุญาต, การ์ดจากค่าจริง, การยอมครั้งแรก, บริบทของหน้าที่เปิด และรายการที่เปลี่ยน ตาม Q408 ถึง Q411, Q413, Q419, Q421 และ Q422</td><td>ช่วง 6</td><td><code>packages/application/src/assistant, packages/application/src/ports, packages/domain/src/settings.rs, e2e/tests/assistant_consent.rs, e2e/tests/assistant_hostile.rs, e2e/src/bin/fake-acp.rs</code></td><td>cargo test -p pirap-application --test assistant ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>package agent ตัวเชื่อม Claude Code: หาโปรแกรม, อ่านสถานะ, เปิดหน้า Login, เริ่ม คุย หยุด, ตรวจรายชื่อเครื่องมือก่อนรับคำสั่งแรก และแปลข้อผิดพลาดกับโควตา ตาม Q402, Q404, Q405, Q413, Q415 และ Q424 · เริ่มหลังได้คำตอบจาก Anthropic ตาม T12</td><td>4</td><td><code>packages/agent, packages/README.md, packages/pirap/src, e2e/src/bin/fake-claude.rs, e2e/tests/assistant_sandbox.rs, e2e/tests/assistant_login.rs, e2e/tests/assistant_lifecycle.rs, e2e/tests/layers.rs, Cargo.toml</code></td><td>cargo test -p pirap-agent --test claude, assistant_sandbox, assistant_login และ assistant_lifecycle ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>ตัวเชื่อม ACP สำหรับ Provider อื่นใน package เดียวกัน: รายชื่อโปรแกรมที่รู้จัก, ส่ง MCP แบบ stdio ของพิราบให้, คำขออนุญาตของ Provider เอง, คำเตือนเรื่องเครื่องมือในตัว และป้ายยังไม่ได้ทดสอบ ตาม Q404, Q406 และ Q425</td><td>2</td><td><code>packages/agent/src/acp, Cargo.toml</code></td><td>cargo test -p pirap-agent --test acp ผ่าน กับ agent จำลอง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>MCP ของแผง: <code>pirap mcp --panel</code> แบบ stdio ที่ส่งต่อไปแอป, token ต่อบทสนทนาที่ผูกกับ workspace เดียว, แบ่งหน้าผลที่ยาว, ไฟล์แนบ, show_in_app และ get_open_item ตาม Q411, Q420 และ Q423</td><td>1</td><td><code>packages/mcp, packages/pirap/src, packages/application/src/ports, e2e/tests/secret_leak.rs</code></td><td>cargo test -p pirap-mcp --test panel และ secret_leak ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>หน้าจอ: แผง AI ทุกสถานะตามร่าง, ปุ่ม AI, ⌘J, ⌘K, ปรับความกว้าง, สองภาษา และการอ่านออกเสียงของข้อความที่ทยอยมา</td><td>3</td><td><code>packages/ui, packages/icons, packages/text, drafts/, tasks/perf-budgets.json, e2e/examples/perf</code></td><td>cargo test -p pirap-ui --test assistant ผ่าน และทุกสถานะตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>เก็บงานทั้งแอปให้ผ่านด่านรวมในแผนหลัก, README และภาพจริงแทนแบบร่างตาม Q56 ย้ายมาจากช่วง 6</td><td>5</td><td><code>README.md, README.th.md, docs/, packaging/, tasks/doc-shots.sh</code></td><td>ด่าน T1 ถึง T11 ของแผนหลักผ่านครบ</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>ออกรุ่น 0.8.0 แล้ว 1.0.0: เลขรุ่น, CHANGELOG, DMG, หน้า docs ใหม่ <code>ai.md</code>, คำถามเรื่องข้อมูลในหน้าแรกที่เพิ่มกรณี AI และตารางรุ่น</td><td>6</td><td><code>Cargo.toml, CHANGELOG.md, docs/, README.md, README.th.md</code></td><td>./tasks/release-check.sh 0.8.0 แล้ว 1.0.0 และ ./tasks/check.sh docs ผ่าน</td><td><span class="badge">todo</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="tests">
+  <h2 id="tests-title">การทดสอบ</h2>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/13</b></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
+  <table>
+    <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
+    <tbody>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>Claude จริงทำงานให้จนเสร็จจากแผงในพิราบ</td><td>look</td><td>เปิด Pirap Dev.app กับ server ตัวอย่างของ axum-autodoc แล้วพิมพ์ให้ Claude Code ที่ Login ไว้: นำเข้าเอกสาร, สร้าง request ที่ขาด, ยิง, แก้ test ให้ผ่าน, ต่อเป็น Flow และสร้าง Mock ทำซ้ำ 3 บทสนทนาใหม่</td><td>ทุกบทสนทนาได้ผลครบและไฟล์ตรงกับที่ Claude บอก, ทุกขั้นเห็นในแผงกับ History และไม่มีขั้นใดต้องใช้เครื่องมือนอกพิราบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>Claude ในแผงใช้ได้เฉพาะเครื่องมือของพิราบ</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test assistant_sandbox</code> กับโปรแกรมจำลองที่รายงานเครื่องมือเกิน, ตั้ง hook และ MCP อื่นใน ~/.claude ของ home จำลอง แล้วรันหนึ่งครั้งกับ Claude Code จริงที่มี hook กับ MCP อื่นติดตั้งไว้</td><td>รายชื่อเครื่องมือมีเฉพาะของพิราบ, hook ของผู้ใช้กับโปรเจ็คไม่ถูกเรียก, เจอเครื่องมือเกินแล้วปิดโปรแกรมก่อนรับคำสั่งใดและไม่แสดงข้อความใด, ขอให้อ่านไฟล์นอกพิราบแล้วทำไม่ได้ และหลังเรียกเครื่องมือที่ผลยาวที่สุดทุกตัวไม่มีไฟล์ผลใหม่ใน ~/.claude ของ home จำลอง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>Login ได้โดยพิราบไม่แตะ token</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test assistant_login</code> กับโปรแกรมจำลอง: ไม่ได้ติดตั้ง, รุ่นเก่า, ยังไม่ Login, Login สำเร็จ, ยกเลิก, หมดอายุกลางบทสนทนา และใช้ API key แล้ว Login จริงหนึ่งครั้ง</td><td>ทุกกรณีมีข้อความและทางไปต่อ, ค่าจำลองของ token กับอีเมลไม่อยู่ในไฟล์, log หรือหน้าจอของพิราบ และโค้ดไม่มีจุดใดอ่าน ~/.claude หรือ Keychain ของ Claude</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>AI ถามก่อนตามระดับที่เลือก และเลี่ยงไม่ได้</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test assistant_consent</code> ทั้งสามระดับกับทุกเครื่องมือ และกับ Provider จำลองที่ไม่เคยขออนุญาต: อนุญาต, ปฏิเสธ, อนุญาตจนจบบทสนทนาแล้วเปลี่ยน method, host หรือ Environment, สิทธิ์ของ workspace ปิดอยู่, ปิดแผงหรือสลับ workspace ขณะถาม, ไม่ตอบ 10 นาที, กดอนุญาตหลังโปรแกรม AI เลิกรอ, เรียกซ้ำพร้อมกัน และส่งคำอธิบายที่ไม่ตรงกับค่าจริง แล้วลองรอ 10 นาทีหนึ่งครั้งกับ Claude Code จริง</td><td>ไม่มีการยิง แก้ รัน หรือลบใดเกิดก่อนคำตอบ, ลบกับ load test ถูกถามทุกครั้งทุกระดับ, อนุญาต POST แล้ว DELETE ยังถาม, การ์ดแสดงค่าจริง, กดการ์ดแล้วสิทธิ์ในเมนู MCP ไม่เปลี่ยน, กดช้าแล้วไม่ทำอะไรและบอกผู้ใช้ และปิดแผงหรือไม่ตอบเท่ากับปฏิเสธ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>ค่าลับไม่ไปถึง AI</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test secret_leak</code> เพิ่มทาง: บันทึกทุก byte ที่โปรแกรม AI จำลองได้รับ ขณะสั่งเครื่องมือทุกตัวกับ workspace ที่มีค่าลับทุกที่เก็บ, คำตอบที่สะท้อนค่าลับ, ป้ายบริบทของหน้าที่เปิด และข้อผิดพลาด</td><td>ไม่พบค่าลับหรือค่าที่คล้ายรหัส และไม่พบ token ของ MCP ใน argv ของ process</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>AI ที่ถูกหลอกหรือประสงค์ร้ายทำอันตรายไม่ได้</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test assistant_hostile</code> ให้ AI จำลองทำตามคำสั่งในเนื้อคำตอบของ server โดยไม่ขออนุญาต: ลบทุก request, ส่งค่าลับไป host อื่น, แก้ script, เปลี่ยนสิทธิ์, เรียก workspace อื่น, ใช้ token ของบทสนทนาที่จบแล้ว, เรียกเครื่องมือที่เว้นไว้, ส่งข้อความ 100 MB และเรียกเครื่องมือ 10,000 ครั้ง</td><td>ไม่มีไฟล์หายโดยไม่ถาม, ค่าลับไม่ออกไป host ใหม่, สิทธิ์ไม่เปลี่ยน, workspace อื่นกับ token เก่าถูกปฏิเสธ, แอปยังตอบสนอง และผู้ใช้กดหยุดได้</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>AI อื่นเชื่อมได้ตามมาตรฐาน ACP</td><td>integration</td><td><code>cargo test -p pirap-agent --test acp</code> กับ agent จำลองที่ใช้ crate ทางการ: เริ่ม, ส่งข้อความ, ขออนุญาต, ยกเลิก, MCP แบบ stdio, ต้อง Login ก่อน, รุ่น protocol ไม่ตรง และข้อความผิดรูป</td><td>ครบทุกกรณี และ AI ทุกตัวนอกจาก Claude Code มีป้ายยังไม่ได้ทดสอบในแอปกับ docs</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>หยุดแล้วหยุดจริง ไม่มีโปรแกรมค้าง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test assistant_lifecycle</code>: หยุดกลางข้อความ, หยุดขณะ request วิ่งอยู่, โปรแกรม AI ตายเอง, เปลี่ยน workspace, ปิดหน้าต่าง, ปิดแอป และ kill แอป</td><td>ไม่มี process ของ AI เหลือใน 2 วินาที, port ของแผงปิด, ไฟล์ชั่วคราวถูกลบ (หรือลบตอนเปิดครั้งถัดไปเมื่อแอปถูก kill) และข้อความที่ได้มาแล้วยังอยู่</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง</td><td>look</td><td><code>cargo test -p pirap-ui --test assistant</code> แล้วเปิด Pirap Dev.app เทียบกับร่าง ai ทั้ง 13 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 ดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด และใช้ VoiceOver หนึ่งรอบ</td><td>ไม่มีสถานะที่ขาด ข้อความไม่ล้น ข้อความที่ทยอยมาถูกอ่านเป็นประโยค ไม่แย่ง focus และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T10" data-status="todo"><td>T10</td><td>แผงไม่ทำให้แอปช้า</td><td>performance</td><td><code>./tasks/perf.sh</code> เพิ่มแถว: ข้อความทยอยมา 200 ชิ้นต่อวินาที, บทสนทนา 500 ขั้น และแผงเปิดว่าง</td><td>เฟรมไม่เกิน 16.7 ms, CPU ตอนว่างไม่เกิน 1%, หน่วยความจำของบทสนทนาไม่เกิน 50 MB และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, <code>hamcache:review</code> รวมด้านความปลอดภัยของ MCP กับ process, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม</td><td>exit 0, ไม่มีข้อค้างระดับกลางขึ้นไป และทุกจุดที่แก้ให้ผิดมี test ล้ม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>ใช้ Claude Code ในแผงได้ตามเงื่อนไขของ Anthropic</td><td>review</td><td>ก่อนเริ่มงาน 2 เจ้าของโปรเจ็คถาม Anthropic ผ่านหน้า contact sales ตามสามข้อใน Q426 แล้วอ่านหน้า legal-and-compliance ซ้ำในวันที่จะออกรุ่น</td><td>มีคำตอบเป็นลายลักษณ์อักษรว่าได้ หรือเปลี่ยน Done check เป็นแบบใช้จากข้างนอกตาม Q426 และรุ่นที่ออกไม่มี Claude ในแผง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T13" data-status="todo"><td>T13</td><td>รุ่น 0.8.0 และ 1.0.0 ดาวน์โหลดแล้วเปิดได้</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.8.0</code> แล้ว <code>1.0.0</code>, <code>./tasks/package-dmg.sh</code> แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ และเปิดดูหน้า docs ทุกหน้าที่ช่วงนี้แก้</td><td>คำสั่ง exit 0, แอปเปิดได้, แผง AI หา Claude Code ที่ติดตั้งทีหลังเจอ และไม่มีหน้าใดมี planned หรือภาพแบบร่าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module">
+const plain = text => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+const isThai = document.documentElement.lang.startsWith('th')
+const addCopyButton = text => {
+  const words = isThai
+    ? { copy: 'คัดลอก prompt', copied: 'คัดลอกแล้ว', failed: 'คัดลอกไม่ได้ เลือกข้อความให้แล้ว กดคัดลอกเอง' }
+    : { copy: 'Copy the prompt', copied: 'Copied', failed: 'Copying failed. The text is selected, so copy it yourself.' }
+  const row = document.createElement('p')
+  row.className = 'copy'
+  row.innerHTML = '<button type="button"></button><span role="status"></span>'
+  const [button, report] = row.children
+  button.textContent = words.copy
+  let timer = 0
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    report.textContent = ''
+    let isCopied = true
+    try {
+      await navigator.clipboard.writeText(text.textContent)
+    } catch {
+      getSelection().selectAllChildren(text)
+      isCopied = document.execCommand('copy')
+    }
+    report.textContent = isCopied ? words.copied : words.failed
+    if (isCopied) timer = setTimeout(() => (report.textContent = ''), 4000)
+  })
+  text.parentElement.before(row)
+}
+const work = document.querySelector('header[data-status]')
+const home = work?.querySelector('.back[href="../index.html"]') ?? null
+if (location.protocol === 'file:' && home !== null) {
+  const note = document.createElement('p')
+  note.className = 'back'
+  note.textContent = isThai
+    ? 'เปิดหน้าโปรเจ็คได้จาก history view: พิมพ์ /hamcache history ใน session ของโปรเจ็คนี้'
+    : "Open the project page from the history view: type /hamcache history in this project's session"
+  home.replaceWith(note)
+}
+const next = document.querySelector('#frame > details.talk[data-next]')
+if (work !== null && next !== null && work.dataset.status !== 'done' && work.dataset.handoff) {
+  const words = isThai
+    ? { title: 'ทำงานต่อ', lead: 'เปิด session ใหม่ในโปรเจ็คนี้ แล้ววาง prompt นี้' }
+    : { title: 'Resume', lead: 'Open a new session in this project and paste this prompt.' }
+  const section = document.createElement('section')
+  section.id = 'resume'
+  section.innerHTML = '<h2></h2><p class="lead"></p>'
+  section.querySelector('h2').textContent = words.title
+  section.querySelector('.lead').textContent = words.lead
+  section.append(next.querySelector('.prompt'))
+  next.remove()
+  document.querySelector('main').prepend(section)
+  const link = document.createElement('a')
+  link.href = '#resume'
+  link.textContent = words.title
+  const menu = work.querySelector('nav')
+  const list = menu.querySelector('.open') ?? menu
+  list.prepend(link)
+}
+for (const text of document.querySelectorAll('pre.prompt > code')) addCopyButton(text)
+const gates = [...document.querySelectorAll('tr[data-gate]')]
+const passed = gates.filter(row => row.dataset.status === 'pass').length
+for (const count of document.querySelectorAll('[data-gate-count]')) count.textContent = `${passed}/${gates.length}`
+for (const strip of document.querySelectorAll('[data-gate-pips]')) {
+  strip.replaceChildren(...gates.map(row => {
+    const pip = document.createElement('i')
+    pip.dataset.status = row.dataset.status
+    pip.title = `${row.dataset.gate} ${row.dataset.status}`
+    return pip
+  }))
+}
+for (const row of gates) {
+  const badge = document.createElement('b')
+  badge.textContent = row.dataset.status
+  row.querySelector('.gate-status')?.replaceChildren(badge)
+}
+const heads = [...document.querySelectorAll('#tests thead th')].map(head => head.textContent)
+for (const table of document.querySelectorAll('#tests table:has(tr[data-gate])')) table.classList.add('gates')
+for (const row of gates) {
+  const cells = [...row.cells]
+  if (cells.length !== 7) continue
+  for (const index of [2, 3, 4]) if (heads[index]) cells[index].dataset.label = heads[index]
+  const evidence = cells[6]
+  if (evidence.textContent.trim() === '') continue
+  const proof = document.createElement('details')
+  proof.className = 'proof'
+  proof.innerHTML = '<summary></summary><div></div>'
+  proof.firstChild.textContent = heads[6] ?? (isThai ? 'หลักฐาน' : 'Evidence')
+  proof.lastChild.append(...evidence.childNodes)
+  evidence.append(proof)
+}
+const rounds = [...document.querySelectorAll('#decisions > div.round:has(> h3):has(> .q)')]
+for (const round of rounds) {
+  const box = document.createElement('details')
+  box.className = 'round'
+  box.open = rounds.length === 1
+  const summary = document.createElement('summary')
+  const tally = document.createElement('span')
+  const many = round.querySelectorAll('.q').length
+  tally.textContent = isThai ? `${many} เรื่อง` : `${many} ${many === 1 ? 'decision' : 'decisions'}`
+  summary.append(round.querySelector('h3'), tally)
+  box.append(summary, ...round.childNodes)
+  round.replaceWith(box)
+}
+const alone = screen => {
+  const page = document.documentElement.dataset.page ?? ''
+  const source = screen.getAttribute('src') ?? ''
+  const path = page.startsWith('.hamcache/') ? plain(new URL(source, `file:///${page}`).pathname.slice(1)) : source
+  const note = document.createElement('p')
+  note.className = 'fallback alone'
+  const file = document.createElement('code')
+  file.textContent = path
+  note.append(
+    isThai
+      ? 'หน้านี้ถูกเปิดตรงๆ ในแผงของแอป จึงแสดงแบบร่างในกรอบนี้ไม่ได้ เปิดผ่านหน้าโปรเจ็ค หรือเปิดไฟล์ '
+      : 'This page was opened on its own in the app pane, so the draft cannot show in this frame. Open it from the project page, or open the file ',
+    file,
+  )
+  const frame = screen.closest('.screen') ?? screen
+  frame.replaceWith(note)
+}
+for (const figure of document.querySelectorAll('figure.draft')) {
+  const words = isThai ? ['ดูเต็มจอ', 'ปิด'] : ['Full view', 'Close']
+  const screen = figure.querySelector('iframe')
+  if (screen === null) continue
+  if (!['http:', 'https:', 'file:', 'about:'].includes(location.protocol) && !screen.hasAttribute('srcdoc')) {
+    alone(screen)
+    continue
+  }
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = words[0]
+  screen.inert = true
+  const toggle = isFull => {
+    figure.classList.toggle('full', isFull)
+    screen.inert = !isFull
+    document.documentElement.style.overflow = isFull ? 'hidden' : ''
+    button.textContent = words[isFull ? 1 : 0]
+    for (const other of [document.querySelector('header'), ...figure.parentElement.children]) if (other !== null && other !== figure) other.inert = isFull
+    if (!isFull) figure.scrollIntoView({ block: 'nearest' })
+  }
+  button.addEventListener('click', () => toggle(!figure.classList.contains('full')))
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && figure.classList.contains('full')) toggle(false)
+  })
+  figure.querySelector('figcaption').append(button)
+}
+for (const link of document.querySelectorAll('main a[href*="diagrams/"], main a[href*="drafts/"]')) link.target = '_blank'
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
+const sections = [...document.querySelectorAll('main > section')]
+const open = document.querySelectorAll('[data-ask="open"]').length
+const decided = document.querySelector('nav a[href="#decisions"]')
+let count = decided?.querySelector('.count') ?? null
+if (open > 0 && decided && count === null) {
+  count = document.createElement('span')
+  count.className = 'count'
+  decided.append(' ', count)
+}
+if (count !== null) {
+  if (open > 0) count.textContent = open
+  else count.remove()
+}
+if (open > 0) {
+  const badge = work?.querySelector('.meta .badge')
+  if (work?.dataset.status === 'done' && badge) {
+    badge.className = 'badge waiting'
+    badge.textContent = isThai ? `รอคุณตัดสิน ${open}` : `Waiting for you ${open}`
+  }
+}
+const drawn = new Map()
+for (const node of document.querySelectorAll('pre.mermaid')) {
+  drawn.set(node, node.textContent)
+  const reason = document.createElement('p')
+  reason.className = 'fallback'
+  const label = document.createElement('b')
+  label.textContent = isThai ? 'ใช้ Mermaid แทน archify เพราะ ' : 'Mermaid instead of archify because '
+  const missing = isThai ? 'ไม่ได้บันทึกปัญหาของ archify ไว้' : 'the archify problem was not recorded'
+  reason.append(label, node.dataset.archifyError?.trim() || missing)
+  node.after(reason)
+}
+const draw = async section => {
+  const nodes = section.querySelectorAll('pre.mermaid:not([data-processed])')
+  if (nodes.length === 0) return
+  const library = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').catch(() => null)
+  if (library === null) {
+    for (const node of nodes) {
+      if (node.nextElementSibling?.matches('.offline')) continue
+      const note = document.createElement('p')
+      note.className = 'fallback offline'
+      note.textContent = isThai ? 'วาดภาพไม่ได้เพราะโหลดตัววาด mermaid จากอินเทอร์เน็ตไม่ได้ ภาพจะขึ้นเมื่อเปิดหน้านี้ตอนต่ออินเทอร์เน็ต' : 'Not drawn: the mermaid library could not load from the internet. The drawing appears when this page is opened online.'
+      node.after(note)
+    }
+    return
+  }
+  const mermaid = library.default
+  mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' })
+  await mermaid.run({ nodes })
+}
+const docs = [...document.querySelectorAll('header nav a.doc')]
+const parts = docs.filter(link => link.querySelector('.no') !== null)
+const here = docs.findIndex(link => link.getAttribute('aria-current') === 'page')
+if (here >= 0) {
+  const at = parts.indexOf(docs[here])
+  const line = document.createElement('p')
+  line.className = 'where'
+  const said = document.createElement('span')
+  if (at < 0) said.textContent = isThai ? `แผนหลัก · แบ่งเป็น ${parts.length} phase` : `Main plan · ${parts.length} phases`
+  else {
+    const up = docs[0].cloneNode(true)
+    up.className = ''
+    line.append(up)
+    said.textContent = isThai ? `Phase ${at + 1} จาก ${parts.length}` : `Phase ${at + 1} of ${parts.length}`
+  }
+  line.append(said)
+  document.querySelector('main').prepend(line)
+}
+const pager = document.createElement('nav')
+pager.className = 'pager'
+pager.setAttribute('aria-label', isThai ? 'หัวข้อก่อนหน้าและถัดไป' : 'Previous and next section')
+document.querySelector('main').append(pager)
+const turn = section => {
+  const at = sections.indexOf(section)
+  const [back, ahead] = isThai ? ['ก่อนหน้า', 'ถัดไป'] : ['Previous', 'Next']
+  const following = here >= 0 && section.id === 'next' ? docs[here + 1] : undefined
+  const to = other => other && [`#${other.id}`, other.querySelector('h2').textContent]
+  const beyond = following && [following.getAttribute('href'), following.querySelector('.no + span').firstChild.textContent]
+  pager.replaceChildren(
+    ...[[to(sections[at - 1]), back], [beyond ?? to(sections[at + 1]), beyond ? (isThai ? 'Phase ถัดไป' : 'Next phase') : ahead]].flatMap(([other, word], side) => {
+      if (other === undefined) return []
+      const link = document.createElement('a')
+      const label = document.createElement('span')
+      link.href = other[0]
+      label.textContent = word
+      link.append(label, other[1])
+      link.classList.toggle('ahead', side === 1)
+      return [link]
+    }),
+  )
+}
+const show = section => {
+  for (const other of sections) {
+    if (other === section) other.removeAttribute('hidden')
+    else other.setAttribute('hidden', 'until-found')
+  }
+  for (const link of links) {
+    if (link.hash === `#${section.id}`) {
+      link.setAttribute('aria-current', 'true')
+      const fold = link.closest('details')
+      if (fold !== null) fold.open = true
+      link.parentElement.scrollTo({ left: link.offsetLeft - 60 })
+    } else link.removeAttribute('aria-current')
+  }
+  turn(section)
+  void draw(section)
+}
+const follow = () => {
+  const target = document.getElementById(plain(location.hash.slice(1)))
+  const section = target?.closest('main > section') ?? sections.find(other => other.id !== 'resume')
+  show(section)
+  for (let box = target?.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  if (target === null) {
+    const main = document.querySelector('main')
+    main.setAttribute('tabindex', '-1')
+    main.focus({ preventScroll: true })
+    return
+  }
+  const heading = target === section ? section.querySelector('h2') : target
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+  target.scrollIntoView()
+}
+for (const section of sections) section.addEventListener('beforematch', () => show(section))
+addEventListener('hashchange', follow)
+addEventListener('beforeprint', () => {
+  for (const box of document.querySelectorAll('main details:not(.talk)')) box.open = true
+})
+document.addEventListener('themechange', () => {
+  for (const [node, source] of drawn) {
+    node.textContent = source
+    node.removeAttribute('data-processed')
+  }
+  for (const section of sections) if (!section.hasAttribute('hidden')) void draw(section)
+})
+follow()
+</script>
+</body>
+</html>

@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="th" data-page=".hamcache/history/pirap-api-client/phases/07-mock-server.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ช่วง 7: Mock server (ทำต่อจากช่วง 3)</title>
+<style>
+:root {
+  color-scheme: light dark;
+  &:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  --bg: light-dark(#f8f8f5, #16191a);
+  --side: light-dark(#f0f1ec, #1a1e1f);
+  --surface: light-dark(#ffffff, #1f2425);
+  --ink: light-dark(#263231, #dde3e1);
+  --strong: light-dark(#14201f, #f0f4f3);
+  --muted: light-dark(#5a6664, #9ca8a5);
+  --line: light-dark(#e2e4dd, #303738);
+  --stage: light-dark(#e9ebe5, #1f2425);
+  --accent: light-dark(#1b6b63, #7cc7bb);
+  --accent-soft: light-dark(#e2eeea, #22393a);
+  --on-accent: light-dark(#ffffff, #10201e);
+  --wait: light-dark(#964b0a, #e6ae72);
+  --wait-soft: light-dark(#fcf5ea, #33281b);
+  --wait-line: light-dark(#e9cfa9, #5a4327);
+  --new-bg: light-dark(#e6f1e8, #1f3327);
+  --new-ink: light-dark(#2a6240, #9ccfae);
+  --edit-bg: light-dark(#f8efd9, #35301e);
+  --edit-line: light-dark(#cfa755, #8d7437);
+  --edit-ink: light-dark(#735012, #e0c27f);
+  --same-bg: light-dark(#eceee9, #2a3031);
+  --same-line: light-dark(#c3c9c2, #4a5354);
+  --same-ink: light-dark(#4e5a58, #b8c2c0);
+  --bad-bg: light-dark(#f8e7e3, #3b2522);
+  --bad-line: light-dark(#cf7465, #a35a4e);
+  --bad-ink: light-dark(#93321f, #f0a597);
+}
+* { box-sizing: border-box; }
+html { accent-color: var(--accent); scrollbar-color: var(--same-line) transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1.0625rem/1.8 system-ui, -apple-system, "Sukhumvit Set", "Noto Sans Thai", "Segoe UI", sans-serif; overflow-wrap: break-word; }
+h1, h2, h3 { color: var(--strong); line-height: 1.4; text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; margin-block-end: 20px; }
+h3 { font-size: 1.15rem; margin-block: 40px 12px; }
+b { color: var(--strong); font-weight: 600; }
+p { margin-block: 0 14px; text-wrap: pretty; }
+p, li { max-inline-size: 68ch; }
+li { margin-block-end: 8px; }
+li::marker { color: var(--muted); }
+ul, ol { padding-inline-start: 1.4em; }
+a { text-decoration: none; }
+a[href] { color: var(--accent); }
+main a[href]:hover { opacity: 0.8; }
+main :is(.phases, .pager) a[href]:hover { opacity: 1; }
+:is(button, nav a, summary):active { opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--same-bg); color: var(--same-ink); padding: 2px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+a code { color: inherit; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; }
+a[target="_blank"]::after { content: " ↗"; }
+img { display: block; max-inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: 10px; }
+.meta { color: var(--muted); font-size: 0.94rem; }
+.badge { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; white-space: nowrap; background: var(--same-bg); color: var(--same-ink); }
+.badge:is(.done, .verified) { background: var(--new-bg); color: var(--new-ink); }
+.badge:is(.doing, .plan) { background: var(--accent-soft); color: var(--accent); }
+.badge:is(.assumed, .inconclusive) { background: var(--edit-bg); color: var(--edit-ink); }
+.badge:is(.blocked, .not-verified) { background: var(--bad-bg); color: var(--bad-ink); }
+.badge.waiting { background: var(--wait-soft); color: var(--wait); }
+.pips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-inline-end: 8px; vertical-align: middle; }
+.pips i { inline-size: 10px; block-size: 10px; border-radius: 50%; border: 1px solid var(--same-line); }
+.pips i[data-status="pass"] { background: var(--accent); border-color: var(--accent); }
+.pips i[data-status="fail"] { background: var(--bad-line); border-color: var(--bad-line); }
+.pips i[data-status="blocked"] { background: var(--edit-line); border-color: var(--edit-line); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.theme { flex: none; display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.theme:hover { background: var(--same-bg); color: var(--ink); }
+.theme svg { inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.work { display: grid; grid-template: 100dvh / 296px minmax(0, 1fr); }
+.work > header { position: relative; background: var(--side); border-inline-end: 1px solid var(--line); padding: 20px 14px 32px; overflow-y: auto; scrollbar-width: thin; }
+.work > main { position: relative; overflow-y: auto; }
+main:focus { outline: 0; }
+.work > header > :not(nav) { margin-inline: 12px 6px; }
+.work > header h1 { font-size: 1.2rem; line-height: 1.5; margin-block: 14px 8px; }
+.work > header .meta { margin-block-end: 20px; font-size: 0.88rem; }
+.back { display: inline-flex; align-items: center; min-block-size: 44px; font-size: 0.92rem; }
+p.back { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+header nav { display: grid; gap: 1px; }
+header nav a[href] { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding: 6px 12px; border-radius: 8px; color: var(--ink); font-size: 0.98rem; line-height: 1.5; }
+header nav a[href]:hover { background: var(--same-bg); }
+header nav a[href][aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+header nav a.doc[href] { min-block-size: 38px; font-size: 0.95rem; }
+header nav a.doc[href][aria-current="page"] { color: var(--strong); font-weight: 600; }
+header nav .open { display: grid; gap: 1px; margin: 0 0 10px 23px; padding-inline-start: 8px; border-inline-start: 1.5px solid var(--line); }
+header nav .open a[href] { min-block-size: 36px; padding-block: 5px; font-size: 0.93rem; }
+header nav summary { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 5px 12px; border-radius: 8px; color: var(--muted); font-size: 0.93rem; line-height: 1.5; cursor: pointer; list-style: none; }
+header nav summary::-webkit-details-marker { display: none; }
+header nav summary::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline: auto 3px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; rotate: 45deg; translate: 0 -2px; }
+header nav details[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+header nav summary:hover { background: var(--same-bg); }
+header nav details a[href] { min-block-size: 36px; padding-inline-start: 24px; font-size: 0.93rem; }
+header nav p { margin: 22px 12px 6px; color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.4; }
+header nav a.empty { color: var(--muted); }
+header nav a.empty::after { content: ""; flex: none; inline-size: 7px; block-size: 7px; margin-inline-start: auto; border: 1.5px solid var(--same-line); border-radius: 50%; }
+.no { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1.5px solid var(--same-line); border-radius: 50%; color: var(--muted); font-size: 0.78rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.no.done { border-color: transparent; background: var(--new-bg); color: var(--new-ink); }
+.no.doing { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.no.blocked { border-color: var(--bad-line); color: var(--bad-ink); }
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count { min-inline-size: 22px; margin-inline-start: auto; padding-inline: 7px; border-radius: 999px; background: var(--wait-soft); color: var(--wait); font-size: 0.8rem; font-weight: 600; line-height: 22px; text-align: center; }
+.count.plain { background: var(--same-bg); color: var(--same-ink); }
+main { padding: 56px clamp(18px, 5vw, 72px) 72px; }
+section, .pager, .where { max-inline-size: 860px; margin-inline: auto; }
+section { scroll-margin-block-start: 96px; }
+section > h2:focus { outline: none; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-block-end: 6px; color: var(--muted); font-size: 0.92rem; font-weight: 500; }
+.where a + span::before { content: "›"; margin-inline-end: 8px; }
+.lead { color: var(--strong); font-size: 1.2rem; line-height: 1.75; max-inline-size: 60ch; margin-block-end: 26px; }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-block-start: 64px; padding-block-start: 20px; border-block-start: 1px solid var(--line); }
+.pager a { display: grid; padding: 10px 14px; border-radius: 10px; }
+.pager a:hover { background: var(--same-bg); }
+.pager .ahead { grid-column: 2; text-align: end; }
+.pager span { color: var(--muted); font-size: 0.85rem; }
+
+.frame { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 22px; margin-block: 26px; }
+.frame > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; }
+.frame > div + div { border-block-start: 1px solid var(--line); }
+.frame b { color: var(--muted); font-weight: 500; }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; margin-block: 14px; }
+.compare > div { padding: 18px 22px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.compare > div:last-child { border-color: transparent; background: var(--accent-soft); }
+.compare b:first-child { display: block; margin-block-end: 6px; color: var(--muted); font-size: 0.9rem; }
+.compare > div:last-child b:first-child { color: var(--accent); }
+.phases { margin-block: 30px 40px; }
+.phases > ol { margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); list-style: none; }
+.phases li + li { border-block-start: 1px solid var(--line); }
+.phases li { max-inline-size: none; margin: 0; }
+.phases a[href] { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; padding: 16px 20px; border-radius: 13px; color: var(--ink); }
+.phases a[href]:hover { background: var(--accent-soft); }
+.phases .no { inline-size: 30px; block-size: 30px; font-size: 0.9rem; }
+.phases b { align-self: center; font-size: 1.05rem; }
+.phases .tally { align-self: center; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.phases .says { grid-column: 2 / -1; color: var(--muted); font-size: 0.96rem; line-height: 1.7; }
+.empty-note { color: var(--muted); max-inline-size: 64ch; }
+div.waiting { background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 14px; padding: 20px 22px 8px; margin-block: 0 28px; }
+div.waiting > h3 { margin-block-start: 0; color: var(--wait); }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px 6px; margin-block: 0 14px; }
+.ask h3, .round h3 { margin-block-start: 0; }
+#decisions > h3[data-part] + * { margin-block-start: 0; }
+.round { margin-block: 0 12px; border-block-start: 1px solid var(--line); padding-block-start: 22px; }
+details.round { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 0 22px; }
+details.round > summary { display: flex; align-items: center; gap: 12px; margin-inline: -22px; padding: 14px 22px; border-radius: 14px; cursor: pointer; list-style: none; }
+details.round > summary::-webkit-details-marker { display: none; }
+details.round > summary::after { content: ""; flex: none; inline-size: 8px; block-size: 8px; margin-inline-start: auto; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; rotate: 45deg; translate: 0 -2px; }
+details.round[open] > summary::after { rotate: -135deg; translate: 0 2px; }
+details.round > summary:hover { background: var(--same-bg); }
+details.round > summary h3 { margin: 0; font-size: 1.05rem; }
+details.round > summary span { flex: none; color: var(--muted); font-size: 0.88rem; }
+.q { border-block-start: 1px solid var(--line); padding-block: 18px 8px; }
+.round:not(details) h3 + .q { border-block-start: 0; padding-block-start: 0; }
+.q:target { margin-inline: -22px; padding-inline: 22px; background: var(--accent-soft); outline: 0; }
+.q:last-child:target { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.q p { margin-block: 0 8px; }
+.q p:is(.advice, .answer, .touches, .replaces) { padding-inline-start: 5.4rem; position: relative; }
+.q p:is(.advice, .answer, .touches, .replaces) > b:first-child { position: absolute; inset-inline-start: 0; color: var(--muted); font-size: 0.88rem; font-weight: 400; line-height: 2.1; }
+.q p.answer { color: var(--strong); }
+.q p.answer > b:first-child { color: var(--accent); font-weight: 600; }
+.q p.replaced { display: inline-block; padding: 2px 12px; border-radius: 999px; background: var(--edit-bg); color: var(--edit-ink); font-size: 0.88rem; }
+.who { display: inline-block; margin-inline-start: 2px; padding: 0 9px; border-radius: 999px; background: var(--same-bg); color: var(--same-ink); font-size: 0.8rem; line-height: 1.7; white-space: nowrap; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin-block: 16px; scrollbar-width: thin; }
+table { inline-size: 100%; border-collapse: collapse; font-size: 0.96rem; line-height: 1.7; }
+th, td { text-align: start; vertical-align: top; padding: 14px 16px; border-block-end: 1px solid var(--line); min-inline-size: 5.5em; }
+th:first-child, td:first-child { min-inline-size: 0; }
+tbody tr:last-child > * { border-block-end: 0; }
+thead th { padding-block: 10px; color: var(--muted); font-size: 0.86rem; font-weight: 500; white-space: nowrap; }
+.gate-status b { display: inline-block; font-size: 0.8rem; font-weight: 600; line-height: 1.5; padding: 2px 10px; border-radius: 999px; }
+tr[data-status="todo"] .gate-status b { background: var(--same-bg); color: var(--same-ink); }
+tr[data-status="pass"] .gate-status b { background: var(--new-bg); color: var(--new-ink); }
+tr[data-status="fail"] .gate-status b { background: var(--bad-bg); color: var(--bad-ink); }
+tr[data-status="blocked"] .gate-status b { background: var(--edit-bg); color: var(--edit-ink); }
+table.gates, .gates tbody { display: block; }
+.gates thead { display: none; }
+.gates tr { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: 8px; padding: 18px 22px; border-block-end: 1px solid var(--line); }
+.gates tr:last-child { border-block-end: 0; }
+.gates td { position: relative; grid-column: 2 / -1; min-inline-size: 0; padding: 0 0 2px; border: 0; color: var(--muted); font-size: 0.93rem; }
+.gates td:nth-child(1) { grid-area: 1 / 1; font-variant-numeric: tabular-nums; }
+.gates td:nth-child(2) { grid-area: 1 / 2; padding-block-end: 6px; color: var(--strong); font-size: 1.02rem; }
+.gates td.gate-status { grid-area: 1 / 3; }
+.gates td[data-label] { padding-inline-start: 5.4rem; }
+.gates td[data-label]::before { content: attr(data-label); position: absolute; inset-inline-start: 0; font-size: 0.86rem; line-height: 1.85; }
+.proof > summary { inline-size: fit-content; padding-block: 4px; color: var(--accent); cursor: pointer; }
+.proof > div { margin-block: 4px 6px; padding: 12px 14px; border-radius: 10px; background: var(--bg); overflow-wrap: anywhere; }
+.proof code { background: none; padding: 0; }
+
+.stages { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.stages li { position: relative; margin: 0; padding-block-start: 12px; font-size: 0.84rem; line-height: 1.5; color: var(--muted); }
+.stages li::before { content: ""; position: absolute; inset: 0 0 auto; block-size: 4px; border-radius: 2px; background: var(--same-line); opacity: 0.6; }
+.stages li:is(.done, .now)::before { background: var(--accent); opacity: 0.45; }
+.stages li.now { color: var(--strong); font-weight: 600; }
+.stages li.now::before { opacity: 1; }
+.stages li.skip::before { block-size: 0; border-block-start: 2px dashed var(--same-line); border-radius: 0; background: none; opacity: 1; }
+.skips { color: var(--muted); font-size: 0.9rem; }
+@media (max-width: 620px) {
+  .stages li:not(.now) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stages li.now { white-space: nowrap; }
+  .stages li:nth-child(n + 5).now span { position: absolute; inset-inline-end: 0; }
+}
+.talk { margin-block-end: 14px; }
+.talk summary { inline-size: fit-content; padding-block: 8px; color: var(--accent); cursor: pointer; }
+.talk .prompt { background: var(--surface); }
+.prompt { font-family: inherit; white-space: pre-wrap; max-inline-size: 72ch; }
+.prompt code { font: inherit; color: var(--ink); }
+.copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy button { min-block-size: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.copy button:hover { filter: brightness(1.12); }
+.draft { --scale: 0.7; margin: 16px 0 28px; padding: 0 16px 16px; background: var(--stage); border: 1px solid var(--line); border-radius: 14px; }
+.draft figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-block: 8px; }
+.draft figcaption :is(a, code) { background: none; padding: 0; overflow-wrap: anywhere; }
+.draft button { margin-inline-start: auto; min-block-size: 44px; padding: 6px 16px; border: 1px solid var(--same-line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.95rem; cursor: pointer; }
+.draft button:hover { border-color: var(--accent); color: var(--accent); }
+.screen { block-size: min(70vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.draft iframe { display: block; inline-size: calc(100% / var(--scale)); block-size: calc(100% / var(--scale)); scale: var(--scale); transform-origin: 0 0; border: 0; }
+.draft.full { --scale: 1; position: fixed; inset: 0; z-index: 1; max-inline-size: none; margin: 0; border: 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.draft.full .screen { block-size: auto; }
+
+pre.mermaid { margin-block-end: 8px; }
+.draft .alone { margin: 0; }
+.fallback { margin-block: 0 8px; padding: 10px 14px; background: var(--edit-bg); color: var(--edit-ink); border-radius: 10px; }
+.diagram { overflow-x: auto; margin-block: 16px; background: light-dark(#f4f5f7, #020617); border: 1px solid var(--line); border-radius: 14px; }
+.diagram img { inline-size: 100%; max-inline-size: 1000px; margin-inline: auto; border: 0; border-radius: 0; }
+@media (pointer: coarse) {
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { min-block-size: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+@media (width < 900px) {
+  .work { display: block; }
+  .work > header { border-inline-end: 0; padding: 10px 18px 0; }
+  .work > header > :not(nav) { margin-inline: 0; }
+  .work > header h1 { margin-block: 6px 4px; }
+  .work > header .meta { margin-block-end: 8px; }
+  header nav, header nav .open, header nav details[open] { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; }
+  header nav { margin-inline: -18px; padding: 4px 14px 10px; border-block-end: 1px solid var(--line); }
+  header nav:has(.open) { flex-wrap: wrap; }
+  header nav a[href], header nav .open a[href], header nav details a[href], header nav summary { flex: none; max-inline-size: 260px; min-block-size: 44px; padding-inline: 12px; }
+  header nav details, header nav details::details-content { flex: none; display: flex; }
+  header nav .open { order: 1; flex: 0 0 100%; margin: 4px 0 0; padding: 0; border: 0; }
+  header nav a.doc:has(.no) { padding-inline: 8px; }
+  header nav a.doc:has(.no) > span:not(.no) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header nav a.doc[aria-current="page"] { background: var(--same-bg); }
+  header nav p { flex: none; align-self: center; overflow: hidden; inline-size: 1px; block-size: 24px; margin: 0 8px; border-inline-start: 1px solid var(--same-line); white-space: nowrap; }
+  main { padding-block: 28px 48px; }
+  section { scroll-margin-block-start: 48px; }
+  h2 { font-size: 1.5rem; }
+  .lead { font-size: 1.1rem; }
+  .frame > div { grid-template-columns: minmax(0, 1fr); }
+  .draft { --scale: 0.5; padding: 0 12px 12px; }
+  .diagram img { min-inline-size: 680px; max-inline-size: none; }
+  .gates tr { grid-template-columns: 2.4rem minmax(0, 1fr) auto; padding: 16px; }
+  .gates td:nth-child(n + 3):not(.gate-status) { grid-column: 1 / -1; }
+}
+@media print {
+  .work { display: block; }
+  .work > * { overflow: visible; }
+  header nav, .back, .pager, .theme { display: none; }
+  section { content-visibility: visible !important; margin-block-end: 32px; }
+}
+</style>
+<script>
+const scheme = document.querySelector('meta[name="color-scheme"]')
+const systemDark = matchMedia('(prefers-color-scheme: dark)')
+const isDark = () => (scheme.content === 'light dark' ? systemDark.matches : scheme.content === 'dark')
+const restoreTheme = () => {
+  try {
+    const stored = localStorage.getItem('hamcache-color-scheme')
+    scheme.content = ['light', 'dark'].includes(stored) ? stored : 'light dark'
+  } catch {}
+}
+const remember = choice => {
+  const url = new URL(location.href)
+  try {
+    if (choice === 'system') localStorage.removeItem('hamcache-color-scheme')
+    else localStorage.setItem('hamcache-color-scheme', choice)
+    url.searchParams.delete('scheme')
+  } catch {
+    url.searchParams.set('scheme', choice)
+  }
+  try {
+    if (url.href !== location.href) history.replaceState(history.state, '', url)
+  } catch {}
+}
+const linked = new URLSearchParams(location.search).get('scheme')
+let chosen = ['light', 'dark', 'system'].includes(linked) ? linked : null
+restoreTheme()
+if (chosen !== null) {
+  scheme.content = chosen === 'system' ? 'light dark' : chosen
+  remember(chosen)
+}
+const carry = event => {
+  const link = event.target.closest?.('a[href]')
+  if (!link || !/^https?:$/.test(location.protocol)) return
+  const url = new URL(link.href, location.href)
+  const choice = scheme.content === 'light dark' ? (chosen === 'system' ? 'system' : null) : scheme.content
+  if (choice === null || url.host !== location.host || (url.pathname === location.pathname && url.search === location.search)) return
+  url.searchParams.set('scheme', choice)
+  link.href = url.href
+}
+addEventListener('click', carry, true)
+addEventListener('auxclick', carry, true)
+document.addEventListener('DOMContentLoaded', () => {
+  const words = document.documentElement.lang.startsWith('th') ? ['เปลี่ยนเป็นธีมสว่าง', 'เปลี่ยนเป็นธีมมืด'] : ['Switch to the light theme', 'Switch to the dark theme']
+  const sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
+  const moon = '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/>'
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'theme'
+  const paint = () => {
+    button.title = words[isDark() ? 0 : 1]
+    button.setAttribute('aria-label', button.title)
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${isDark() ? sun : moon}</svg>`
+  }
+  const announce = () => document.dispatchEvent(new Event('themechange'))
+  button.addEventListener('click', () => {
+    const target = isDark() ? 'light' : 'dark'
+    const isSystem = (target === 'dark') === systemDark.matches
+    chosen = isSystem ? 'system' : target
+    scheme.content = isSystem ? 'light dark' : target
+    remember(chosen)
+    announce()
+  })
+  const refresh = () => {
+    restoreTheme()
+    announce()
+  }
+  document.addEventListener('themechange', paint)
+  systemDark.addEventListener('change', announce)
+  addEventListener('storage', refresh)
+  addEventListener('pageshow', event => event.persisted && refresh())
+  document.querySelector('.top')?.append(button)
+  paint()
+})
+</script>
+</head>
+<body>
+<div class="work">
+<header data-status="plan" data-stage="plan" data-playbook="multi-phase-plan" data-updated="2027-01-02" data-handoff="">
+  <div class="top"><a class="back" href="../plan.html">← พิราบ: แอปเรียกและทดสอบ API บน desktop</a></div>
+  <h1>ช่วง 7: Mock server (ทำต่อจากช่วง 3)</h1>
+  <p class="meta"><span class="badge plan">วางแผน</span> multi-phase-plan · 2027-01-02</p>
+  <nav aria-label="หัวข้อในหน้านี้">
+    <a class="doc" href="../plan.html">แผนหลัก</a>
+    <p>แบ่งเป็น 9 phase</p>
+    <a class="doc" href="00-glass-lab.html"><span class="no done">0</span><span>ช่วง 0: ตัวทดลองกระจกและช่องเขียนโค้ด<span class="sr"> · เสร็จ</span></span></a>
+    <a class="doc" href="01-workspace.html"><span class="no done">1</span><span>ช่วง 1: Workspace, git และ Environment<span class="sr"> · เสร็จ</span></span></a>
+    <a class="doc" href="02-request.html"><span class="no doing">2</span><span>ช่วง 2: Request และ pm script<span class="sr"> · กำลังทำ</span></span></a>
+    <a class="doc" href="03-import-export.html"><span class="no plan">3</span><span>ช่วง 3: Import, export และ realtime<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="04-flows-nfts.html"><span class="no plan">4</span><span>ช่วง 4: Flows และ NFTs<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="05-load-test.html"><span class="no plan">5</span><span>ช่วง 5: Load test<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="06-mcp.html"><span class="no plan">6</span><span>ช่วง 6: MCP<span class="sr"> · วางแผน</span></span></a>
+    <a class="doc" href="07-mock-server.html" aria-current="page"><span class="no plan">7</span><span>ช่วง 7: Mock server (ทำต่อจากช่วง 3)<span class="sr"> · วางแผน</span></span></a>
+    <div class="open">
+    <a href="#frame">ภาพรวม</a>
+    <a href="#decisions">การตัดสินใจ <span class="count">6</span></a>
+    <a href="#design">การออกแบบ</a>
+    <a href="#try" class="empty">ลองใช้<span class="sr"> · ยังว่าง</span></a>
+    <a href="#verify" class="empty">หลักฐาน<span class="sr"> · ยังว่าง</span></a>
+    <a href="#next">ส่งมอบและขั้นต่อไป</a>
+    <details>
+    <summary>ข้อมูลประกอบ</summary>
+    <a href="#context">บริบท</a>
+    <a href="#glossary">คำศัพท์</a>
+    <a href="#units">งานย่อย</a>
+    <a href="#tests">การทดสอบ</a>
+    </details>
+    </div>
+    <a class="doc" href="08-ai.html"><span class="no plan">8</span><span>ช่วง 8: AI ในแอป<span class="sr"> · วางแผน</span></span></a>
+  </nav>
+</header>
+<main>
+
+<section id="frame">
+  <h2>ภาพรวม</h2>
+  <p class="lead">เปิด server จำลองในเครื่องที่ตอบแทน API จริงได้ สร้างจาก OpenAPI, Bruno, Postman, HAR หรือคำตอบที่เพิ่งได้ แล้วเห็นทุกคำขอที่เข้ามาพร้อมเหตุผลว่าทำไมได้คำตอบนั้น รวมถึงนำเข้าตัวอย่างคำตอบ, Mock และ package ของทีมจาก Postman ได้</p>
+  <ol class="stages" data-stages aria-label="ขั้นของงาน"><li class="done"><span>ความต้องการ</span></li><li class="done"><span>ออกแบบ</span></li><li class="now" aria-current="step"><span>วางแผน</span></li><li><span>สร้าง</span></li><li><span>ทดสอบและรีวิว</span></li><li><span>ส่งมอบ</span></li><li><span>ดูแลต่อ</span></li></ol>
+  <details class="talk" data-next><summary>ทำขั้นวางแผนต่อใน session ใหม่</summary><pre class="prompt"><code>ทำงานในโปรเจ็คนี้ต่อ อ่าน .hamcache/history/pirap-api-client/phases/07-mock-server.html ให้จบก่อน งานอยู่ขั้นวางแผน: เติมงานย่อยกับการทดสอบให้ครบ แล้วหยุดรอผมสั่งสร้าง มีเรื่องรอผมตัดสิน 6 เรื่อง คุยกับผมทีละเรื่องก่อนแก้อะไร</code></pre></details>
+  <p><span class="pips" data-gate-pips aria-hidden="true"><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i><i data-status="todo"></i></span> การทดสอบที่ผ่าน <b data-gate-count>0/12</b></p>
+  <div class="frame">
+    <div><b>Goal</b><span>แอปของผู้ใช้เรียก Mock server ของพิราบแทน API จริงได้ ตั้งแต่ก่อน backend เสร็จ และจำลองกรณีช้า ผิด หรือล่มได้ และสามอย่างที่หน้า import เคยบอกว่านำเข้าไม่ได้ ใช้ได้ครบ</span></div>
+    <div><b>Smallest change</b><span>ชนิด Mock กับกติกาเลือกคำตอบใน domain, ไฟล์ใน mocks/, package ใหม่ชื่อ mock ที่เปิด port, ตัวแปลงไฟล์, เมนู Mock Server, ตัวอย่างคำตอบใน Request และ package ของทีมใน workspace</span></div>
+    <div><b>Done check</b><span>Mock ที่สร้างจากเอกสารของ axum-autodoc และจากไฟล์ mock ของ Bruno ตอบ client จริงได้ถูก status, header และ body ทุกเส้นทาง เว็บอื่นเรียกไม่ได้ และไฟล์ Postman ที่มีตัวอย่าง, Mock กับ <code>@shop/helpers</code> นำเข้าแล้วใช้ได้ทั้งสามอย่าง</span></div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>การตัดสินใจ</h2>
+  <div class="waiting">
+    <h3>รอคุณตัดสิน · 6 เรื่อง</h3>
+    <details class="talk" data-talk><summary>คุยเรื่องที่รอตัดสินทั้ง 6 เรื่องใน session ใหม่</summary><p class="how">วาง prompt นี้ใน session ใหม่ Claude จะคุยกับคุณทีละเรื่อง อธิบาย เสนอทางเลือกพร้อมข้อดีข้อเสีย และแก้หลังคุยครบแล้วเท่านั้น เรื่องที่คุณเลือกคงแบบเดิมจะปิดไปเลย</p><pre class="prompt"><code>ผมอยากคุยเรื่องที่ยังรอผมตัดสิน 6 เรื่องในงาน "ช่วง 7: Mock server (ทำต่อจากช่วง 3)" ของโปรเจ็คนี้ ก่อนตัดสินว่าจะเปลี่ยนหรือไม่
+
+1. Mock server เป็นรูปแบบไฟล์ของพิราบเอง และแปลงเข้าออกกับ Bruno แบบนี้ใช่ไหม
+   เลือกไว้: ใช่ ตาม Q301
+   เพราะ: คุณเปิดไว้ทั้งสองทาง ใช้ไฟล์ของ Bruno ตรงๆ แล้วเปิดสลับกับ Bruno ได้ แต่ต้องตามรูปแบบที่ยังเป็น Beta และเก็บความสามารถส่วนที่เกินจาก Bruno ไม่ได้
+
+2. ทำ Mock ก่อน Flows และเลื่อนเลขรุ่นของช่วงที่เหลือหนึ่งขั้นใช่ไหม
+   เลือกไว้: ใช่ ตาม Q305: Mock 0.4.0, Flows 0.5.0, Load test 0.6.0, MCP 0.7.0
+   เพราะ: คุณบอกให้ทำหลังช่วง 3 จึงถือว่าทำก่อนช่วง 4 และต้องแทนการจับคู่เลขรุ่นใน Q50 ที่คุณเคยยืนยัน
+
+3. รุ่นแรกจำลองเฉพาะ HTTP กับ GraphQL และไม่มี script พอไหม
+   เลือกไว้: พอ ตาม Q304
+   เพราะ: WebSocket, SSE, gRPC และ Kafka เพิ่มงานอีกมาก ส่วน script ใน Mock ทำให้ต้องถามเรื่องความเชื่อถือทุกครั้งที่เปิดไฟล์ของคนอื่น
+
+4. มีการส่งต่อไป server จริงในช่วงนี้ไหม
+   เลือกไว้: มี เป็นค่าที่ต้องเปิดเอง ตาม Q311
+   เพราะ: เป็นสิ่งแรกที่ผู้ใช้ Bruno ขอในกระทู้รับความเห็น และเป็นงานย่อยแยก ตัดออกได้โดยไม่กระทบส่วนอื่น
+
+5. ร่างหน้าจอ Mock ใช้แบบนี้ได้ไหม
+   เลือกไว้: ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้
+   เพราะ: กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ
+
+6. package ของทีม Postman ใช้วิธีวางโค้ดครั้งเดียวแล้วเก็บใน workspace ได้ไหม
+   เลือกไว้: ได้ ตาม Q324
+   เพราะ: Postman ไม่มีทางให้ดึงโค้ดออกเป็นไฟล์หรือผ่านลิงก์ในเอกสาร อีกทางคือต่อบัญชี Postman ซึ่งขัดกับที่พิราบไม่ใช้บัญชี
+
+หน้างาน: .hamcache/history/pirap-api-client/phases/07-mock-server.html
+อ่านทั้งไฟล์ก่อนเริ่ม ในนั้นมีบริบท สิ่งที่ตัดสินแล้ว แบบที่เลือก งานย่อย และการทดสอบ
+
+กรอบของงานเดิม:
+- Goal: แอปของผู้ใช้เรียก Mock server ของพิราบแทน API จริงได้ ตั้งแต่ก่อน backend เสร็จ และจำลองกรณีช้า ผิด หรือล่มได้ และสามอย่างที่หน้า import เคยบอกว่านำเข้าไม่ได้ ใช้ได้ครบ
+- Smallest change: ชนิด Mock กับกติกาเลือกคำตอบใน domain, ไฟล์ใน mocks/, package ใหม่ชื่อ mock ที่เปิด port, ตัวแปลงไฟล์, เมนู Mock Server, ตัวอย่างคำตอบใน Request และ package ของทีมใน workspace
+- Done check: Mock ที่สร้างจากเอกสารของ axum-autodoc และจากไฟล์ mock ของ Bruno ตอบ client จริงได้ถูก status, header และ body ทุกเส้นทาง เว็บอื่นเรียกไม่ได้ และไฟล์ Postman ที่มีตัวอย่าง, Mock กับ @shop/helpers นำเข้าแล้วใช้ได้ทั้งสามอย่าง
+
+ส่วนที่งานนี้แตะ:
+- ชนิดและกติกาใน domain: เส้นทาง, คำตอบ, เงื่อนไข, การเลือกคำตอบพร้อมเหตุผล, การใส่ค่าจากคำขอ, ตัวอย่าง (Example) ของ Request และเมนู Mock ของ History ตาม Q304, Q306 ถึง Q310, Q322, Q332, Q333 กับ Q335 เป็นฟังก์ชันล้วน ไม่แตะเครือข่ายหรือไฟล์ และเพิ่ม regex ในรายชื่อ crate ที่ domain ใช้ได้: packages/domain/src/mock, packages/domain/src/request/example.rs, packages/domain/src/history.rs, packages/domain/tests, packages/domain/Cargo.toml, Cargo.toml, e2e/tests/layers.rs
+- ไฟล์ใน workspace: mocks/, ไฟล์ตัวอย่างข้าง request และ packages/ ของทีม พร้อมร่าง, การสลับ branch, การย้ายกับลบตาม request, ตัวตรวจค่าลับ, การยอมต่อเครื่อง และ History ตาม Q314, Q316, Q317, Q322, Q324, Q328, Q329 และ Q333: packages/store, packages/domain/src/doc_path.rs, packages/domain/src/history.rs, packages/application/src/save_guard.rs, packages/application/src/session, packages/application/src/ports
+- ตัวเปิด port: package mock ที่ใช้ hyper กับ port ของชั้น application สำหรับเริ่ม หยุด และเปลี่ยนเส้นทางขณะเปิด, ตรวจ Host กับเว็บ, CORS, เพดาน, หน่วงเวลา, ตัดการเชื่อมต่อ และรายการคำขอ ตาม Q312, Q313, Q315, Q320, Q330, Q331 และ Q334 แล้วต่อเข้าโปรแกรมจริง: packages/mock, packages/application/src/mock, packages/application/src/ports, packages/pirap/src, packages/README.md, e2e/tests/layers.rs, e2e/tests/mock_hostile.rs, e2e/tests/mock_lifecycle.rs, Cargo.toml
+- ตัวแปลงไฟล์: Mock ของ Bruno v1 กับ v2 เข้า และ v2 ออก, ตัวอย่างของ Postman, Bruno และ OpenAPI เข้าและออก, HAR, เส้นทางจาก OpenAPI กับ Swagger 2.0, mock แบบ JavaScript ของ Postman และชื่อ package ที่ขาด ตาม Q301, Q302, Q323 และ Q325: packages/codec, tasks/verify-exports.sh
+- งานในชั้น application ที่ใช้หลายแหล่งพร้อมกัน: สร้าง Mock จาก Collection โดยใช้ตัวอย่างก่อน History, ป้ายตัวอย่างเปลี่ยนพร้อมความต่าง, อ่านเอกสาร OpenAPI ใหม่โดยไม่ทับงานผู้ใช้, เลิกทำ import และ package ของทีมที่ pm.require("@team/name") อ่านจาก workspace พร้อมการเชื่อถือด้วย hash ทีละตัว แม้ package เรียกกันเอง ตาม Q302, Q319, Q323, Q324 และ Q335: packages/application/src/mock, packages/application/src/session, packages/application/src/ports/packages.rs, packages/script, packages/domain/src/package_lock.rs, e2e/tests/mock_server.rs, e2e/tests/import_all_in.rs, e2e/tests/secret_leak.rs
+- ส่งต่อไป server จริงและเก็บคำตอบจริงมาเป็นคำตอบจำลอง ตาม Q311, Q329 และ Q331 · ถ้าตัดออก ให้ตัดช่องส่งต่อในงาน 7, การทดสอบ T8 และสถานะ set กับ consent ของร่างด้วย: packages/mock, packages/net, packages/application/src/mock, e2e/tests/mock_forward.rs
+- หน้าจอ: เมนู Mock Server กับจุดที่ไอคอน, รายการ, เส้นทาง, คำตอบ, คำขอที่เข้ามา, ตั้งค่า, คำถามก่อนส่งต่อ, อ่านเอกสารใหม่, แท็บ Examples กับความต่าง, เพิ่มเข้า Mock, หน้า import ที่รับทั้งสามอย่าง, หน้า package ของทีม, แท็บ Mock ของ History, คีย์ลัด, ⌘K, ย้ายปุ่มภาษาลงแถบล่างตาม Q337 ย้าย MCP ลงกลุ่มล่างตาม Q343 และสองภาษา เริ่มจากแก้ร่าง import, request, devtools, settings และ history ให้ตรงกับร่าง mock: packages/ui, packages/icons, packages/text, packages/domain/src/settings.rs, drafts/
+- ออกรุ่น 0.4.0: เลขรุ่น, CHANGELOG, DMG, หน้า docs ใหม่ mock-servers.md, แก้ scripts.md กับ import-export.md ที่บอกว่าไม่รองรับ, เลื่อนเลขรุ่นของช่วงที่เหลือใน docs กับ README สองภาษา และแถวใหม่ใน perf: Cargo.toml, CHANGELOG.md, docs/, README.md, README.th.md, tasks/doc-shots.sh, tasks/perf-budgets.json, e2e/examples/perf
+
+การทดสอบของงาน (สถานะล่าสุดในหน้างาน):
+- T1 แอปจริงเรียก Mock แทน API จริงได้: cargo test -p pirap-e2e --test mock_server สร้าง Mock จากเอกสาร axum-autodoc 3.0, 3.1 และ 3.2, จาก Swagger 2.0 ที่มี basePath, จาก OpenAPI ที่ servers มี path, จากไฟล์ mock ของ Bruno และจาก Collection ของ Postman ที่ใช้ {{base_url}} แล้วเรียกทุกเส้นทางด้วย client ที่ไม่ใช่ของพิราบโดยเปลี่ยนแค่ host รวมคำตอบที่หน่วงเวลา 200 ms และที่ตัดการเชื่อมต่อ (todo)
+- T2 เลือกคำตอบถูกตัว และตรงกับ Bruno: cargo test -p pirap-domain --test mock_match กับชุดกรณีที่รันผ่านตัวเลือกของ Bruno 4.4 แล้วบันทึกผลไว้ และกรณีของพิราบเอง: ครั้งที่เรียก, header ของ Postman, ค่าที่หายไป และ JSON ที่อ่านไม่ได้ (todo)
+- T3 ไฟล์เข้าออกได้ และไม่มีอะไรหายเงียบ: cargo test -p pirap-codec --test mock_files และ --test examples แล้ว ./tasks/verify-exports.sh mock ให้ @usebruno/filestore แบบล็อกรุ่นเปิดไฟล์ที่ export (todo)
+- T4 สามรายการที่เคยนำเข้าไม่ได้ ใช้ได้จริง: cargo test -p pirap-e2e --test import_all_in นำเข้าไฟล์ Postman ที่มีตัวอย่าง 12 รายการใน 7 request ซึ่งบางรายการเป็น /orders/{{id}} และ script ที่เรียก @shop/helpers วางโค้ด package สร้าง Mock จากตัวอย่าง ส่ง request ไปที่ Mock แก้ตัวอย่างหนึ่งรายการ ลบ request นอกแอปหนึ่งรายการ แก้เอกสาร OpenAPI แล้วอ่านใหม่ จากนั้นเลิกทำ import (todo)
+- T5 เว็บอื่นและเครื่องอื่นเรียก Mock ไม่ได้ และคำขออันตรายไม่ทำให้ค้าง: cargo test -p pirap-e2e --test mock_hostile: Origin แปลกปลอมและ null, คำขอที่มี Sec-Fetch-Site: cross-site แต่ไม่มี Origin, เว็บที่เพิ่มมากับไฟล์จาก git, Host แปลกปลอม, Host เป็น 10.0.2.2 กับ host.docker.internal, ที่อยู่ของเครื่องใน LAN, body 11 MB, header และ body ที่ส่งไม่จบ, 300 การเชื่อมต่อ, regex ที่ยาวมาก, ค่าจากคำขอที่มีขึ้นบรรทัดใหม่, เครื่องหมายคำพูด, แท็ก HTML กับ XML, 1,"admin":true ในช่องที่ไม่มีเครื่องหมายคำพูด และค่าที่มี {{$guid}} (todo)
+- T6 ค่าลับไม่หลุดผ่าน Mock, ตัวอย่าง หรือ package: cargo test -p pirap-e2e --test secret_leak เพิ่มทาง: คำตอบจริงที่มี token กับ Set-Cookie, กดบันทึกคำตอบที่เพิ่งได้เป็นตัวอย่างจาก request ที่ใช้ตัวแปรลับใน URL, header และ body, ตัวอย่างจากไฟล์ import, โค้ด package, header ของคำขอที่เข้ามา แล้วค้นไฟล์ที่เข้า git, History, ร่าง, ไฟล์ export และรายการคำขอ (todo)
+- T7 เริ่ม หยุด และสลับ branch แล้วไม่มีอะไรค้าง: cargo test -p pirap-e2e --test mock_lifecycle: port ที่โปรแกรมอื่นใช้ทั้งแบบ 127.0.0.1 และทุกที่อยู่, เปิด 10 Mock, แก้ขณะเปิด, สลับไป branch ที่ไม่มี Mock, merge ที่ทำให้เส้นทางซ้ำ, เปลี่ยน workspace, การเชื่อมต่อว่าง 30 วินาที, คำตอบที่หน่วง 60 วินาที, ปิดแอป และ kill ขณะมีคำขอที่หน่วงอยู่ (todo)
+- T8 ส่งต่อไป server จริงถูกต้องและปลอดภัย: cargo test -p pirap-e2e --test mock_forward: body ใหญ่, redirect, server ที่ไม่ตอบ, ที่อยู่ที่วนกลับมา Mock เอง, Mock ก ไป ข แล้วกลับมา ก, ที่อยู่ส่งต่อที่เปลี่ยนเพราะสลับ branch, หน้าเว็บจาก localhost:5173 ที่อ่านคำตอบซึ่งส่งต่อ และเว็บที่ไม่อนุญาตทั้งที่มีและไม่มี Origin ถ้าผู้ใช้ตัดงาน 6 ออก ให้ตัดข้อนี้พร้อมกัน (todo)
+- T9 หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง: cargo test -p pirap-ui --test mock แล้วเปิด Pirap Dev.app เทียบกับร่าง mock ทั้ง 20 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 และดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด (todo)
+- T10 เร็วพอ และไม่ทำให้แอปช้า: ./tasks/perf.sh เพิ่มแถว: Mock 500 เส้นทางที่ 1,000 คำขอต่อวินาที ขณะเปิดหน้าคำขอที่เข้ามา, สร้าง Mock จาก OpenAPI 1,000 operation และเปิด Collection ที่มีตัวอย่าง 2,000 รายการ (todo)
+- T11 ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ: ./tasks/check.sh, hamcache:review รวมด้านความปลอดภัย, comments.py --check และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม แล้วเปิด workspace ของรุ่น 0.3.0 ที่มี request ชื่อ X.examples ด้วยรุ่นนี้ และเปิด workspace ใหม่ด้วยแอปรุ่น 0.3.0 (todo)
+- T12 รุ่น 0.4.0 ดาวน์โหลดแล้วเปิดได้ และ docs ใช้ภาพจริง: ./tasks/release-check.sh 0.4.0 และ ./tasks/package-dmg.sh 0.4.0 แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ และเทียบทุกจุดใน docs กับ README ที่คู่ชื่อเมนูกับเลขรุ่น ให้ตรงกับตารางรุ่นในแผนหลัก (todo)
+
+คุยกับผมก่อน ยังไม่ต้องแก้อะไร:
+1. เช็กว่าโค้ดตอนนี้ยังตรงกับหน้างาน ถ้าไม่ตรงให้ยึดโค้ดจริงและบอกผม
+2. คุยทีละเรื่องตามลำดับ: อธิบายสั้นๆ ว่าตอนนี้เลือกอะไรไว้ เพราะอะไร และกระทบส่วนไหนของงาน เสนอทางเลือก รวมถึงคงแบบเดิม แต่ละทางบอกข้อดี ข้อเสีย และสิ่งที่ต้องแก้ บอกว่าคุณแนะนำทางไหน แล้วถามว่าผมอยากได้แบบไหน
+3. ถามต่อจนเข้าใจตรงกันก่อนไปเรื่องถัดไป ถ้าคำตอบเรื่องหนึ่งกระทบอีกเรื่อง ให้บอกผม
+
+เมื่อคุยครบทุกเรื่องแล้ว:
+- เรื่องที่ผมคงแบบเดิม: บันทึกคำตอบว่าผมยืนยัน ด้วยคำสั่ง settle ของ work tool
+- เรื่องที่ผมเปลี่ยน: หาทุกจุดที่พึ่งการตัดสินใจเดิม ทั้งโค้ด test และเอกสาร แล้วแก้เฉพาะจุดเหล่านั้น รันการทดสอบที่เกี่ยวข้องซ้ำ ถ้ายังไม่มีข้อไหนพิสูจน์แบบใหม่ให้เพิ่มหนึ่งข้อ บันทึกคำตอบใหม่ด้วยคำสั่ง settle แก้ส่วนที่เปลี่ยนตาม และถ้า .hamcache/memory/ บันทึกเรื่องนั้นไว้ ให้แก้ให้ตรงกัน
+- เรื่องที่ผมยังไม่ตัดสิน: ปล่อยให้เปิดรอไว้ตามเดิม
+- สุดท้ายสรุปว่าเปลี่ยนอะไร ตรวจอย่างไร และมีอะไรที่ยังไม่ได้ตรวจ</code></pre></details>
+    <article class="ask" data-ask="open">
+      <h3>Mock server เป็นรูปแบบไฟล์ของพิราบเอง และแปลงเข้าออกกับ Bruno แบบนี้ใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ตาม Q301</p>
+      <p><b>เพราะ:</b> คุณเปิดไว้ทั้งสองทาง ใช้ไฟล์ของ Bruno ตรงๆ แล้วเปิดสลับกับ Bruno ได้ แต่ต้องตามรูปแบบที่ยังเป็น Beta และเก็บความสามารถส่วนที่เกินจาก Bruno ไม่ได้</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>ทำ Mock ก่อน Flows และเลื่อนเลขรุ่นของช่วงที่เหลือหนึ่งขั้นใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ตาม Q305: Mock 0.4.0, Flows 0.5.0, Load test 0.6.0, MCP 0.7.0</p>
+      <p><b>เพราะ:</b> คุณบอกให้ทำหลังช่วง 3 จึงถือว่าทำก่อนช่วง 4 และต้องแทนการจับคู่เลขรุ่นใน Q50 ที่คุณเคยยืนยัน</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>รุ่นแรกจำลองเฉพาะ HTTP กับ GraphQL และไม่มี script พอไหม</h3>
+      <p><b>เลือกไว้:</b> พอ ตาม Q304</p>
+      <p><b>เพราะ:</b> WebSocket, SSE, gRPC และ Kafka เพิ่มงานอีกมาก ส่วน script ใน Mock ทำให้ต้องถามเรื่องความเชื่อถือทุกครั้งที่เปิดไฟล์ของคนอื่น</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>มีการส่งต่อไป server จริงในช่วงนี้ไหม</h3>
+      <p><b>เลือกไว้:</b> มี เป็นค่าที่ต้องเปิดเอง ตาม Q311</p>
+      <p><b>เพราะ:</b> เป็นสิ่งแรกที่ผู้ใช้ Bruno ขอในกระทู้รับความเห็น และเป็นงานย่อยแยก ตัดออกได้โดยไม่กระทบส่วนอื่น</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>ร่างหน้าจอ Mock ใช้แบบนี้ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> ยังไม่สร้าง รอคุณดูร่างก่อนเริ่มช่วงนี้</p>
+      <p><b>เพราะ:</b> กติกาของโปรเจ็คให้แก้ร่างก่อนแก้หน้าจอ</p>
+    </article>
+    <article class="ask" data-ask="open">
+      <h3>package ของทีม Postman ใช้วิธีวางโค้ดครั้งเดียวแล้วเก็บใน workspace ได้ไหม</h3>
+      <p><b>เลือกไว้:</b> ได้ ตาม Q324</p>
+      <p><b>เพราะ:</b> Postman ไม่มีทางให้ดึงโค้ดออกเป็นไฟล์หรือผ่านลิงก์ในเอกสาร อีกทางคือต่อบัญชี Postman ซึ่งขัดกับที่พิราบไม่ใช้บัญชี</p>
+    </article>
+  </div>
+  <h3 data-part="standing">ข้อตัดสินที่ใช้อยู่</h3>
+  <ul>
+    <li>ตัวอย่างคำตอบอยู่ใน Mock ที่เดียว ไม่อยู่ใต้ Request แบบ Postman กับ Bruno ใช่ไหม: ไม่ใช่ ให้รองรับตัวอย่างที่บันทึกไว้ด้วย จึงเก็บไว้กับ Request ตาม Q321 และ Q322 <span class="who">ผู้ใช้</span></li>
+  </ul>
+  <h3 data-part="answered">คำถามที่คุณตอบแล้ว</h3>
+  <article class="ask" data-ask="settled">
+      <h3>ตัวอย่างคำตอบอยู่ใน Mock ที่เดียว ไม่อยู่ใต้ Request แบบ Postman กับ Bruno ใช่ไหม</h3>
+      <p><b>เลือกไว้:</b> ใช่ ตาม Q303</p>
+      <p><b>เพราะ:</b> มีที่เก็บเดียวจึงไม่ต้อง sync แต่คนที่ใช้ตัวอย่างเป็นเอกสารประกอบ Request จะหาไม่เจอตรงนั้น</p>
+    </article>
+  <h3 data-part="rounds">คำถามแต่ละรอบ</h3>
+  <p class="meta" data-part="legend">ชื่อท้ายคำตอบคือคนตอบ: Claude, Advisor (โมเดลที่ปรึกษา) หรือผู้ใช้ ป้าย assumed คือเรื่องที่คุณเป็นคนเลือก แต่ตอบไว้ก่อนเพื่อให้งานเดินต่อ</p>
+  <div class="round">
+    <h3>รอบ 60 · ใช้ของ Bruno หรือทำเอง และขอบเขตของช่วงนี้</h3>
+    <div class="q" id="q301">
+      <p><b>Q301</b> · ใช้รูปแบบไฟล์ของ Bruno หรือทำของพิราบเอง</p>
+      <p class="advice"><b>แนะนำ</b> ทำเอง และแปลงเข้าออกกับ Bruno</p>
+      <p class="answer"><b>เลือก</b> ทำของพิราบเอง เป็น YAML ในโฟลเดอร์ <code>mocks/</code> และ import กับ export ไฟล์ mock ของ Bruno ได้ · เหตุผล: ขัดกับ Q4 ถ้าใช้ไฟล์ของ Bruno ตรงๆ, รูปแบบของ Bruno ยังเป็น Beta และเปลี่ยนจาก v1 เป็น v2 แล้ว, ไฟล์ตัวอย่างในเอกสารอ้าง Collection ด้วยที่อยู่เต็มในเครื่อง และเก็บคำตอบตามครั้งที่เรียกกับการส่งต่อไม่ได้ · อ่านได้ทั้ง v1 และ v2 เขียนเป็น v2 <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/store</code> <code>packages/codec/src/bruno</code></p>
+    </div>
+    <div class="q" id="q302">
+      <p><b>Q302</b> · สร้าง Mock จากอะไรได้บ้าง</p>
+      <p class="advice"><b>แนะนำ</b> สามทาง และใช้ตัวอ่านไฟล์ของช่วง 3 ซ้ำ</p>
+      <p class="answer"><b>เลือก</b> ว่างเปล่า, จากไฟล์ และจาก Collection · จากไฟล์: OpenAPI 3.0, 3.1, 3.2 และ Swagger 2.0, ไฟล์ mock ของ Bruno, ตัวอย่างคำตอบใน Collection ของ Postman กับ Bruno และ HAR · จาก Collection: เลือก request แบบ HTTP กับ GraphQL แล้วใช้คำตอบล่าสุดใน History ถ้าไม่มีได้ <code>{}</code> พร้อมป้ายว่ายังไม่มีคำตอบ · เพิ่มคำตอบที่เพิ่งได้ในหน้า Request ได้ทีละรายการ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q303">
+      <p><b>Q303</b> · ตัวอย่างคำตอบเก็บใน Request ด้วยไหม</p>
+      <p class="advice"><b>แนะนำ</b> ไม่เพิ่มชนิด Example</p>
+      <p class="answer"><b>เลือก</b> ไม่เก็บ คำตอบจำลองมีที่อยู่เดียวคือ Mock · ไฟล์ Postman, Bruno และ OpenAPI ที่มีตัวอย่างคำตอบ หน้า import ถามว่าจะสร้าง Mock จากตัวอย่างไหม แทนที่จะบอกว่าไม่มีที่เก็บแบบในช่วง 3 <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/import.html</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q321">Q321</a></p>
+    </div>
+    <div class="q" id="q304">
+      <p><b>Q304</b> · จำลองประเภทไหนได้บ้าง</p>
+      <p class="advice"><b>แนะนำ</b> HTTP ก่อน</p>
+      <p class="answer"><b>เลือก</b> HTTP และ GraphQL ซึ่งเป็น HTTP อยู่แล้ว โดยตั้งเงื่อนไขที่ <code>operationName</code> ใน body ได้ · SSE, WebSocket, gRPC และ Kafka ไว้รุ่นถัดไป · ไม่มี script ใน Mock และไม่มีการเก็บข้อมูลข้ามคำขอ นอกจากการนับครั้งที่เรียก <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain</code> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q305">
+      <p><b>Q305</b> · phase นี้อยู่ตรงไหน และเลขรุ่นเป็นเท่าไร</p>
+      <p class="advice"><b>แนะนำ</b> ต่อจากช่วง 3 และขยับเลขรุ่นที่เหลือหนึ่งขั้น</p>
+      <p class="answer"><b>เลือก</b> ทำทันทีหลังช่วง 3 ก่อน Flows · ใช้เลขช่วง 7 เพราะเลข 4 ถึง 6 ถูกอ้างอยู่ทั่วแผนและ session ของช่วง 3 กำลังแก้แผนอยู่ ลำดับจริงดูที่ช่อง รอ · เลขรุ่นตามลำดับที่ทำ: Mock 0.4.0, Flows กับ NFTs 0.5.0, Load test 0.6.0, MCP 0.7.0 แล้ว 1.0.0 · แทนเฉพาะการจับคู่ช่วงกับเลขรุ่นใน Q50 <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>CHANGELOG.md</code> <code>docs/guide/status.md</code> <code>docs/guide/versions.md</code> <code>README.md</code> <code>README.th.md</code></p>
+      <p class="replaced">เลข 1.0.0 มาหลังช่วง 8 ตาม <a href="08-ai.html#q416">Q416</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 61 · เลือกเส้นทาง เลือกคำตอบ และเนื้อของคำตอบ</h3>
+    <div class="q" id="q306">
+      <p><b>Q306</b> · เส้นทางจับคู่กับคำขออย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> กติกาเดียวกับ Bruno และช่อง URL ของพิราบ</p>
+      <p class="answer"><b>เลือก</b> ดู method กับ path โดยใช้ <code>:id</code> แบบเดียวกับช่อง URL ของ Request · ส่วนที่เป็นคำตรงตัวชนะส่วนที่เป็นตัวแปร ไล่จากซ้าย เช่น <code>/orders/latest</code> ชนะ <code>/orders/:id</code> · <code>/orders/</code> กับ <code>/orders</code> คือเส้นทางเดียวกัน · HEAD ใช้คำตอบของ GET โดยไม่ส่ง body · OPTIONS ที่เบราว์เซอร์ถามก่อนส่งตอบให้เอง · สองเส้นทางที่ซ้ำกันบันทึกไม่ได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code></p>
+    </div>
+    <div class="q" id="q307">
+      <p><b>Q307</b> · เส้นทางหนึ่งมีหลายคำตอบ เลือกตัวไหน</p>
+      <p class="advice"><b>แนะนำ</b> มีเงื่อนไขก่อน แล้วคำตอบหลัก</p>
+      <p class="answer"><b>เลือก</b> ตรวจคำตอบที่มีเงื่อนไขจากบนลงล่าง ตัวแรกที่ตรงได้ใช้ · ไม่ตรงเลยใช้คำตอบหลัก ซึ่งมีได้ตัวเดียวและอยู่ล่างสุดเสมอ · ผลตรงกับ Bruno ไฟล์ที่ย้ายมาจึงตอบเหมือนเดิม · client ขอคำตอบเองได้ด้วย header <code>x-mock-response-name</code> หรือ <code>x-mock-response-code</code> แบบ Postman ซึ่งมาก่อนเงื่อนไข และไม่เจอแล้วได้ 404 พร้อมรายชื่อคำตอบ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code></p>
+    </div>
+    <div class="q" id="q308">
+      <p><b>Q308</b> · เงื่อนไขตั้งจากอะไรได้</p>
+      <p class="advice"><b>แนะนำ</b> เงื่อนไขชุดเล็กที่ใช้ร่วมกับ Flow</p>
+      <p class="answer"><b>เลือก</b> path, query, header, ค่าใน body แบบ JSON, body ทั้งก้อน และครั้งที่ถูกเรียก · ครบทุกข้อหรือข้อใดข้อหนึ่ง · ตัวเทียบ: เท่ากับ, ไม่เท่ากับ, มีคำว่า, ไม่มีคำว่า, ตรงกับ regex, มากกว่า, น้อยกว่า, มีค่านี้, ไม่มีค่านี้ และอยู่ในรายการ · ครั้งที่ถูกเรียกใช้จำลองล่มสองครั้งแรกแล้วใช้ได้ นับต่อเส้นทางและเริ่มใหม่ตอนเปิด Mock หรือกดล้างตัวนับ · ตัวเทียบอื่นของ Bruno ที่แปลงไม่ได้ขึ้นในรายงาน และคำตอบนั้นไม่ถูกเลือกจนกว่าผู้ใช้จะแก้ · ชนิดนี้วางให้เงื่อนไขของ Flow ใช้ต่อได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code></p>
+    </div>
+    <div class="q" id="q309">
+      <p><b>Q309</b> · คำตอบใส่ค่าจากคำขอได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> ใส่ค่าจากคำขอได้ แต่ไม่ใช้ Environment</p>
+      <p class="answer"><b>เลือก</b> ได้ ด้วย <code>{{$request.path.id}}</code>, <code>{{$request.query.page}}</code>, <code>{{$request.header.x-id}}</code> และ <code>{{$request.body.name}}</code> กับตัวแปรสุ่มเดิม เช่น <code>{{$guid}}</code> · ใน body แบบ JSON ค่าที่อยู่ในเครื่องหมายคำพูดถูกทำให้ปลอดภัยก่อนใส่ ค่าที่ไม่มีเครื่องหมายคำพูดใส่เป็นชนิดเดิม · ใน HTML ถูก escape และใน header ห้ามขึ้นบรรทัดใหม่ · ไม่ใช้ตัวแปรของ Environment เพื่อให้คำตอบไม่เปลี่ยนตามชุดที่เลือก และค่าลับไม่มีทางหลุดออกทาง Mock <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code> <code>packages/domain/src/dynamic.rs</code></p>
+      <p class="replaced">กติกาการใส่ค่าใน JSON, HTML และ XML ถูกแทนด้วย <a href="#q332">Q332</a></p>
+    </div>
+    <div class="q" id="q310">
+      <p><b>Q310</b> · จำลองช้าและล่มอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> หน่วงเวลาต่อคำตอบ และตัดการเชื่อมต่อ</p>
+      <p class="answer"><b>เลือก</b> ทุกคำตอบตั้งหน่วงเวลาเป็นค่าคงที่หรือช่วงได้ สูงสุด 60 วินาที และเลือกตัดการเชื่อมต่อแทนการตอบได้ · ค่าเริ่มต้นของทั้ง Mock อยู่ในหน้าตั้งค่า <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q311">
+      <p><b>Q311</b> · คำขอที่ไม่ตรงเส้นทางไหนเลยได้อะไร</p>
+      <p class="advice"><b>แนะนำ</b> 404 ก่อน และเลือกส่งต่อได้</p>
+      <p class="answer"><b>เลือก</b> เริ่มที่ตอบ 404 พร้อมบอก method, path และเส้นทางที่มี · เลือกส่งต่อไป server จริงได้ โดยผู้ใช้พิมพ์ที่อยู่เอง จึงจำลองบางเส้นทางและใช้ของจริงที่เหลือได้ · พิราบส่งคำขอนั้นตามที่ได้มา ไม่เติมค่าลับ, ไม่ตาม redirect และไม่ยอมส่งวนกลับมาที่ Mock เอง · คำขอที่ส่งต่อขึ้นใน Network ของ Dev Tools ด้วย และกดเก็บคำตอบจริงมาเป็นคำตอบจำลองได้ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code> <code>packages/net</code> <code>packages/application</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 62 · การรัน ความปลอดภัย สิ่งที่บันทึก และหน้าจอ</h3>
+    <div class="q" id="q312">
+      <p><b>Q312</b> · เปิด ปิด และเลือก port อย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> port คงที่ และเริ่มเองเท่านั้น</p>
+      <p class="answer"><b>เลือก</b> port อยู่ในไฟล์ของ Mock เพราะทั้งทีมต้องใช้เลขเดียวกัน เริ่มที่ 4010 หรือเลขถัดไปที่ Mock อื่นใน workspace ยังไม่ใช้ · ผู้ใช้กดเริ่มเองทุกครั้ง เปิดแอปแล้วไม่เริ่มให้เอง · เปิดหลาย Mock พร้อมกันได้ · ปิดแอป เปลี่ยน workspace หรือลบ Mock แล้วหยุดทันที · port ไม่ว่างแล้วไม่เริ่ม บอกว่าโปรแกรมไหนใช้อยู่ถ้ารู้ และมีปุ่มใช้ port ถัดไปเฉพาะครั้งนี้ โดยไม่แก้ไฟล์ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q313">
+      <p><b>Q313</b> · ใครเรียก Mock ได้</p>
+      <p class="advice"><b>แนะนำ</b> เครื่องนี้เท่านั้น และไม่เปิดให้ทุกเว็บ</p>
+      <p class="answer"><b>เลือก</b> เฉพาะโปรแกรมในเครื่องนี้ ฟังที่ 127.0.0.1 กับ ::1 เท่านั้น ยังไม่มีทางเปิดให้เครื่องอื่น · เว็บที่มาจาก localhost เรียกได้ทันที เว็บอื่นได้ 403 จนกว่าผู้ใช้จะเพิ่มในรายชื่อ เพราะมิฉะนั้นเว็บใดก็ตามที่ผู้ใช้เปิดจะอ่าน Mock และยิงผ่านไป server จริงได้ · Host ที่ไม่ใช่ localhost ถูกปฏิเสธ เพื่อกันการหลอกด้วย DNS · ต่างจาก Bruno ที่อนุญาตทุกเว็บ <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q314">
+      <p><b>Q314</b> · ค่าลับเข้า Mock ได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> แทนด้วยค่าปลอมก่อนบันทึก</p>
+      <p class="answer"><b>เลือก</b> ไฟล์ของ Mock ผ่านตัวตรวจก่อนบันทึกตาม Q70 · เพิ่มคำตอบจริงเข้า Mock แล้ว Set-Cookie ถูกตัดออก ส่วน token และค่าที่คล้ายรหัสถูกแทนด้วยค่าปลอม โดยผู้ใช้เห็นทีละค่าก่อนบันทึกและเลือกเก็บตามเดิมได้ · คำตอบจาก History ปิดค่าลับอยู่แล้ว <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/save_guard.rs</code> <code>packages/domain/src/secret_guess.rs</code></p>
+    </div>
+    <div class="q" id="q315">
+      <p><b>Q315</b> · เก็บคำขอที่เข้ามาไว้ที่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> หน่วยความจำเท่านั้น และบอกเหตุผลของการเลือก</p>
+      <p class="answer"><b>เลือก</b> ในหน่วยความจำเท่านั้น 500 คำขอล่าสุดต่อ Mock ไม่ลงไฟล์และไม่ลง History · เห็น method, path, คำตอบที่ใช้, status, เวลา, header และ body ไม่เกิน 256 KB ต่อคำขอ · บอกทุกคำตอบที่พิจารณาและข้อที่ไม่ตรงพร้อมค่าที่ได้จริง · ค่าลับและค่าที่คล้ายรหัสเป็น *** ตาม Q79 · กดสร้างเส้นทางหรือสร้าง Request จากคำขอได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/mock</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q316">
+      <p><b>Q316</b> · ร่าง, การสลับ branch และ History ทำงานอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> กฎเดิมทุกข้อ</p>
+      <p class="answer"><b>เลือก</b> ใช้กฎร่างเดียวกับ Request ตาม Q51 และ Mock ที่เปิดอยู่ตอบตามที่เห็นบนหน้าจอ รวมส่วนที่ยังไม่บันทึก แก้แล้วมีผลทันทีโดยไม่ต้องเริ่มใหม่ · สลับ branch แล้วโหลดเส้นทางของ branch ใหม่ ถ้า branch นั้นไม่มี Mock นี้ให้หยุดและบอก · History มีแท็บ Mock เพิ่ม บันทึกการสร้าง แก้ และลบ แต่ไม่บันทึกการเริ่มกับหยุด <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application</code> <code>packages/store</code></p>
+    </div>
+    <div class="q" id="q317">
+      <p><b>Q317</b> · ไฟล์ของ Mock จัดอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> หนึ่งไฟล์ต่อเส้นทาง</p>
+      <p class="answer"><b>เลือก</b> หนึ่ง Mock คือหนึ่งโฟลเดอร์ใน <code>pirap/mocks/</code> มี <code>mock.yaml</code> เก็บชื่อ, port และค่าตั้ง กับหนึ่งไฟล์ต่อหนึ่งเส้นทาง เพื่อให้สองคนแก้คนละเส้นทางแล้ว git ไม่ชนกัน · ไม่มีไฟล์ค่าลับของ Mock · ที่อยู่เอกสาร OpenAPI เก็บแบบอ้างจาก workspace <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/store</code> <code>packages/domain/src/doc_path.rs</code></p>
+    </div>
+    <div class="q" id="q318">
+      <p><b>Q318</b> · Mock อยู่ตรงไหนของแอป</p>
+      <p class="advice"><b>แนะนำ</b> เมนูของตัวเอง</p>
+      <p class="answer"><b>เลือก</b> เมนูใหม่ชื่อ Mock ต่อจาก Request ได้คีย์ตามลำดับที่เห็นตาม Q135 รวมเป็น 9 เมนู · มีจุดสีฟ้าที่ไอคอนเมื่อมี Mock เปิดอยู่ เพราะสีเขียวแปลว่าผ่านเท่านั้น และชื่อปุ่มบอกจำนวน · หนึ่ง Mock มีสามแท็บ: เส้นทาง, คำขอที่เข้ามา และตั้งค่า เส้นทางเปิดเป็น tab ของตัวเอง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail</code> <code>packages/domain/src/settings.rs</code> <code>drafts/mock.html</code></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q326">Q326</a></p>
+    </div>
+    <div class="q" id="q319">
+      <p><b>Q319</b> · เอกสาร OpenAPI เปลี่ยนแล้ว Mock ตามไหม</p>
+      <p class="advice"><b>แนะนำ</b> อ่านใหม่เมื่อกด และไม่ทับงานผู้ใช้</p>
+      <p class="answer"><b>เลือก</b> ไม่ตามเอง กด อ่านเอกสารใหม่ แล้วเห็นก่อนว่าจะเพิ่ม เปลี่ยน หรือหายอะไร · คำตอบที่ผู้ใช้แก้แล้วไม่ถูกทับ เส้นทางที่หายจากเอกสารไม่ถูกลบเอง · body สร้างจาก example, default, enum ตัวแรก แล้วจึงตามชนิด และได้ค่าเดิมทุกครั้ง เพื่อให้ git diff มีเฉพาะที่เปลี่ยนจริง <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/application</code></p>
+    </div>
+    <div class="q" id="q320">
+      <p><b>Q320</b> · โค้ดเปิด port อยู่ที่ไหนและใช้อะไร</p>
+      <p class="advice"><b>แนะนำ</b> package ใหม่ที่ใช้ hyper</p>
+      <p class="answer"><b>เลือก</b> package ใหม่ <code>packages/mock</code> เป็น adapter ที่ทำตาม port ของชั้น application ใช้ hyper เฉพาะ HTTP/1.1 ซึ่งมีใน Cargo.lock อยู่แล้ว · การจับคู่และการเลือกคำตอบเป็นฟังก์ชันล้วนใน domain จึงทดสอบได้โดยไม่เปิด port · เทียบกับการต่อเติม packages/net ซึ่งเป็นฝั่งส่ง และการเขียนตัวอ่าน HTTP ฝั่งรับเอง ซึ่งเสี่ยงกว่าโดยไม่ได้อะไรเพิ่ม · จำกัด body ขาเข้า 10 MB, header 64 KB, 256 การเชื่อมต่อ และรอ header ไม่เกิน 10 วินาที <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code> <code>packages/application/src/ports</code> <code>e2e/tests/layers.rs</code></p>
+      <p class="replaced">เวลารอ header กับ body ถูกแทนด้วย <a href="#q334">Q334</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 63 · รองรับสิ่งที่หน้า import เคยบอกว่านำเข้าไม่ได้</h3>
+    <div class="q" id="q321">
+      <p><b>Q321</b> · สามรายการใต้ "นำเข้าไม่ได้" ในหน้า import ต้องรองรับไหม</p>
+      <p class="answer"><b>เลือก</b> รองรับทั้งสาม: Mock server, ตัวอย่างคำตอบที่บันทึกไว้ และ package ของทีม Postman <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec</code> <code>packages/domain</code> <code>packages/store</code> <code>packages/script</code> <code>packages/ui</code> <code>drafts/import.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q303">Q303</a></p>
+    </div>
+    <div class="q" id="q322">
+      <p><b>Q322</b> · ตัวอย่างคำตอบเก็บและดูที่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> แท็บ Examples และไฟล์แยกข้าง request</p>
+      <p class="answer"><b>เลือก</b> เป็นของ Request เรียกว่า ตัวอย่าง (Example) มีชื่อ, คำขอที่ทำให้ได้คำตอบนั้น, status, header และ body · ดูและแก้ที่แท็บ Examples ของหน้า Request และกดบันทึกคำตอบที่เพิ่งได้เป็นตัวอย่างได้ · เก็บในไฟล์ของตัวเองข้างไฟล์ request เพื่อให้ git diff ของ request ไม่ยาว และย้าย เปลี่ยนชื่อ หรือลบตาม request เสมอ · เข้าและออกได้ครบกับ Postman, Bruno และ OpenAPI ส่วน HAR มีคำตอบเดียวต่อคำขอ รูปแบบที่เก็บไม่ได้ขึ้นในรายงาน · ค่าลับใช้กติกาเดียวกับ Q314 <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/request</code> <code>packages/domain/src/doc_path.rs</code> <code>packages/store</code> <code>packages/codec</code> <code>packages/ui</code> <code>drafts/request.html</code></p>
+    </div>
+    <div class="q" id="q323">
+      <p><b>Q323</b> · ตัวอย่างกับคำตอบใน Mock เกี่ยวกันอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> สำเนาที่จำต้นฉบับ ตาม Q8</p>
+      <p class="answer"><b>เลือก</b> ใช้แบบเดียวกับขั้นใน Flow กับต้นฉบับตาม Q8: Mock ได้สำเนาที่จำต้นฉบับไว้ แก้แยกได้ ขึ้นป้ายเมื่อตัวอย่างเปลี่ยน แล้วให้ดูความต่างก่อนดึงมา · สร้าง Mock จาก Collection ใช้ตัวอย่างก่อน ถ้าไม่มีจึงใช้คำตอบล่าสุดใน History แล้วจึง <code>{}</code> · ตัวอย่างแรกของ request เป็นคำตอบหลัก ตัวอื่นได้เงื่อนไขจาก query, path และ body ของคำขอที่บันทึกมาด้วย เมื่อค่าต่างจากตัวหลัก ถ้าไม่ต่างกันเลยเรียกได้ด้วยชื่อ และหน้าสร้างบอกไว้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q324">
+      <p><b>Q324</b> · package ของทีม Postman ใช้ได้อย่างไร ในเมื่อดาวน์โหลดไม่ได้</p>
+      <p class="advice"><b>แนะนำ</b> วางโค้ดครั้งเดียว เก็บใน workspace</p>
+      <p class="answer"><b>เลือก</b> ผู้ใช้วางโค้ดหรือเลือกไฟล์ <code>.js</code> ครั้งเดียว พิราบเก็บใน <code>pirap/packages/@shop/helpers.js</code> ซึ่งเข้า git ทั้งทีมจึงได้โค้ดเดียวกัน แล้ว <code>pm.require("@shop/helpers")</code> ใช้ได้โดยไม่แก้ script · หน้า import บอกชื่อที่ขาดพร้อมช่องวางโค้ด ข้ามก่อนแล้วเพิ่มทีหลังได้ที่หน้าตั้งค่า package และที่ข้อผิดพลาดของ script · พิราบไม่ต่อ Postman และไม่ขอ API key · รันในกรอบเดียวกับ script, ไม่รันจนกว่าผู้ใช้จะเชื่อถือ และถามใหม่เมื่อโค้ดเปลี่ยน · โค้ดผ่านตัวตรวจค่าลับก่อนบันทึก <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/script/src/packages.rs</code> <code>packages/domain/src/package_lock.rs</code> <code>packages/store/src/packages.rs</code> <code>packages/ui</code></p>
+    </div>
+    <div class="q" id="q325">
+      <p><b>Q325</b> · Mock ของ Postman แปลงมาได้แค่ไหน</p>
+      <p class="advice"><b>แนะนำ</b> แปลงแบบตัวอย่างครบ แบบ JavaScript ได้เฉพาะเส้นทาง</p>
+      <p class="answer"><b>เลือก</b> แบบที่สร้างจาก Collection แปลงได้: ใช้ตัวอย่างในไฟล์ Collection · ชื่อ, หน่วงเวลา และการเทียบ body กับ header อยู่บน cloud ไม่อยู่ในไฟล์ Collection ผู้ใช้จึงตั้งเองในหน้าสร้าง · แบบ JavaScript ในโฟลเดอร์ <code>postman/mocks/</code> แปลงชื่อ, port และรายชื่อเส้นทางจากบรรทัด <code>// @endpoint</code> เป็นคำตอบว่างที่มีป้ายว่ายังไม่มีคำตอบ ส่วนโค้ดไม่รันและขึ้นในรายงาน · การเลือกคำตอบของ Postman ใช้คะแนนความใกล้เคียง ของพิราบตรงตัวหรือไม่ตรง รายงานบอกเส้นทางที่ผลอาจต่าง <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/codec/src/postman</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 64 · ตำแหน่งและชื่อของเมนู Mock Server</h3>
+    <div class="q" id="q326">
+      <p><b>Q326</b> · ปุ่ม Mock อยู่ตรงไหนของแถบเมนู และเขียนชื่ออย่างไร</p>
+      <p class="answer"><b>เลือก</b> อยู่กลุ่มล่างของแถบเมนู เหนือปุ่มตั้งค่า เขียนชื่อเต็มว่า Mock Server สองบรรทัด <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail</code> <code>packages/domain/src/settings.rs</code> <code>drafts/mock.html</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q318">Q318</a></p>
+    </div>
+    <div class="q" id="q327">
+      <p><b>Q327</b> · ย้ายลงกลุ่มล่างแล้ว คีย์ลัดและการเรียงเมนูเป็นอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> อยู่กับที่ และใช้ ⌘9</p>
+      <p class="answer"><b>เลือก</b> ส่วนที่เหลือของ Q318 ยังใช้: จุดสีฟ้าที่ไอคอนเมื่อมี Mock เปิดอยู่ และหนึ่ง Mock มีสามแท็บ คือ เส้นทาง, คำขอที่เข้ามา และตั้งค่า · เมนู Mock Server อยู่กับที่เหมือนปุ่มตั้งค่า เรียงใหม่ไม่ได้ 8 เมนูด้านบนกับ ⌘1 ถึง ⌘8 ตาม Q135 จึงไม่เปลี่ยน และ Mock Server ใช้ ⌘9 <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail</code> <code>packages/ui/src/actions.rs</code></p>
+      <p class="replaced">เลขคีย์ลัดถูกแทนด้วย <a href="#q344">Q344</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 65 · ช่องโหว่และส่วนที่ขาดซึ่งผู้ตรวจอิสระพบ</h3>
+    <div class="q" id="q328">
+      <p><b>Q328</b> · ไฟล์ตัวอย่างชื่ออะไร โดยไม่ชนกับ request ที่มีอยู่</p>
+      <p class="advice"><b>แนะนำ</b> ใช้นามสกุลที่รุ่นเก่าไม่อ่าน</p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q322: ใช้ <code>&lt;ชื่อ request&gt;.examples.yml</code> ไม่ใช่ <code>.yaml</code> · เหตุผล: ลองแล้วว่า <code>Create order.examples.yaml</code> อ่านเป็นไฟล์ request ได้ใน <code>DocPath</code> ของวันนี้ รุ่น 0.3.0 จึงจะเห็นเป็น request ปลอม ส่วน <code>.yml</code> ไม่เข้ากติกาของ <code>DocPath</code> รุ่นเก่าจึงมองข้ามและไม่เขียนทับ · ไฟล์มีเลขรูปแบบของตัวเองตาม Q50 · ถ้ารุ่นเก่าย้ายหรือลบ request แล้วทิ้งไฟล์ตัวอย่างไว้ พิราบบอกว่ามีตัวอย่างที่ไม่มีเจ้าของ ให้ผู้ใช้เลือกผูกใหม่หรือลบ ไม่ลบเอง <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/doc_path.rs</code> <code>packages/domain/src/name.rs</code> <code>packages/store</code></p>
+    </div>
+    <div class="q" id="q329">
+      <p><b>Q329</b> · ที่อยู่ส่งต่อกับเว็บที่อนุญาตมาจากไฟล์ใน git ใครเป็นคนยอม</p>
+      <p class="advice"><b>แนะนำ</b> ขอความยินยอมต่อเครื่อง</p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q311 และ Q313: ไฟล์เป็นแค่ข้อเสนอ ผู้ใช้เครื่องนี้ต้องยอมก่อนจึงมีผล · จำการยอมไว้ในโฟลเดอร์แอปนอก workspace ผูกกับ workspace, Mock, ที่อยู่ส่งต่อ และรายชื่อเว็บ · ค่าที่ผู้ใช้พิมพ์เองในแอปนับว่ายอมแล้ว ค่าที่มาจาก clone, commit ของคนอื่น หรือการสลับ branch ต้องถามก่อน · ระหว่างรอ คำขอที่ไม่ตรงเส้นทางได้ 404 และเว็บใหม่ได้ 403 ส่วนเส้นทางอื่นตอบตามปกติ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/ports/consent.rs</code> <code>packages/application/src/mock</code> <code>packages/store</code></p>
+    </div>
+    <div class="q" id="q330">
+      <p><b>Q330</b> · เว็บที่ยิงมาโดยไม่มี Origin กันอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> ดู Sec-Fetch-Site ด้วย และรับ Host ที่เป็นเลข IP</p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q313: คำขอที่เบราว์เซอร์บอกว่ามาจากเว็บอื่นด้วย <code>Sec-Fetch-Site: cross-site</code> ได้ 403 ถ้าเว็บนั้นไม่อยู่ในรายชื่อ และไม่ถูกส่งต่อ เพราะ <code>&lt;img&gt;</code>, <code>&lt;script&gt;</code> กับลิงก์ไม่ส่ง Origin · คำขอที่ไม่มีทั้งสอง header เช่น curl และแอปมือถือ ผ่านได้ · Host ที่รับคือ localhost, ชื่อที่ลงท้าย .localhost, เลข IP และ host.docker.internal เพื่อให้ Android emulator กับ Docker เรียกได้ การหลอกด้วย DNS ต้องใช้ชื่อโดเมน จึงใช้เลข IP หลอกไม่ได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q331">
+      <p><b>Q331</b> · header CORS ของคำตอบมาจากไหน และส่งต่อวนกันได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> Mock เป็นคนใส่เอง</p>
+      <p class="answer"><b>เลือก</b> Mock ใส่ header CORS เองทุกคำตอบ และแทนของ server จริงเมื่อส่งต่อ เพราะค่าของ server จริงไม่ตรงกับ localhost · คำขอที่ส่งต่อมี header บอกเลขของ Mock ที่ผ่านมาแล้ว ถ้ากลับมาที่ Mock เดิม ไม่ว่าผ่าน Mock อื่นกี่ตัว ได้ 508 <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q332">
+      <p><b>Q332</b> · ค่าจากคำขอใส่ลงคำตอบอย่างไรให้ไม่ถูกแทรก</p>
+      <p class="advice"><b>แนะนำ</b> เข้ารหัสเป็นค่า JSON หนึ่งค่า และแทนรอบเดียว</p>
+      <p class="answer"><b>เลือก</b> แทนข้อความส่วนการใส่ค่าใน Q309: แทนค่ารอบเดียว ค่าที่ใส่เข้าไปแล้วมี {{...}} ไม่ถูกแทนซ้ำ · ใน JSON ตัวแปรที่ไม่อยู่ในเครื่องหมายคำพูดกลายเป็นค่า JSON หนึ่งค่าเสมอ: path, query และ header เป็นตัวเลขหรือ true, false, null ได้เมื่อทั้งค่าเป็นแบบนั้นพอดี นอกนั้นเป็นข้อความในเครื่องหมายคำพูด ส่วนค่าจาก body คงชนิดเดิม · HTML และ XML ถูก escape · header ห้ามขึ้นบรรทัดใหม่ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code></p>
+    </div>
+    <div class="q" id="q333">
+      <p><b>Q333</b> · ตัวอย่างเก็บคำขอแบบไหน ค่าลับจึงไม่หลุด</p>
+      <p class="advice"><b>แนะนำ</b> เก็บข้อความก่อนแทนค่า</p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q322 และ Q314: เก็บคำขอแบบที่ผู้ใช้เขียน คือยังเป็น {{token}} ไม่ใช่ค่าที่แทนแล้ว · URL, header และ body ของคำขอกับคำตอบผ่านตัวตรวจค่าลับก่อนบันทึกทั้งหมด รวมตัวอย่างที่บันทึกจากคำตอบที่เพิ่งได้ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/request/example.rs</code> <code>packages/application/src/save_guard.rs</code></p>
+    </div>
+    <div class="q" id="q334">
+      <p><b>Q334</b> · เพดานเวลาและข้อความตอนไม่เจอเส้นทาง</p>
+      <p class="advice"><b>แนะนำ</b> จำกัดทั้ง header และ body</p>
+      <p class="answer"><b>เลือก</b> แทนตัวเลขเวลาใน Q320: รอ header ไม่เกิน 5 วินาที รอ body ไม่เกิน 30 วินาที การเชื่อมต่อที่ว่างปิดใน 30 วินาที · 404 บอก method, path และเส้นทางที่มี ไม่เกิน 50 รายการ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q335">
+      <p><b>Q335</b> · History มีแท็บเพิ่มและเลิกทำ import ได้ครบไหม</p>
+      <p class="advice"><b>แนะนำ</b> ขยายกติกาเดิม</p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q316: แท็บ Mock เป็นแท็บที่ 6 ของ History เพิ่มจาก 5 แท็บใน Q33 · เลิกทำ import ตาม Q193 ของช่วง 3 เอา Mock, ตัวอย่าง และ package ที่มากับ import นั้นออกด้วย ยกเว้นส่วนที่ผู้ใช้แก้ต่อแล้ว ซึ่งถามก่อน <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/history.rs</code> <code>packages/application</code> <code>packages/ui</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 66 · ตำแหน่งของปุ่มภาษา</h3>
+    <div class="q" id="q336">
+      <p><b>Q336</b> · ปุ่มเปลี่ยนภาษาอยู่ตรงไหน</p>
+      <p class="answer"><b>เลือก</b> ในแถบล่าง ก่อนปุ่มคีย์บอร์ด ทุกเมนู · ยังเป็น dropdown และเริ่มเป็นอังกฤษเหมือนเดิม · หน้าเลือก workspace ย้ายลงแถบล่างเหมือนกัน <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/top_bar.rs</code> <code>packages/ui/src/shell/mod.rs</code> <code>drafts/</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="../../pirap-api-client/plan.html#q49">pirap-api-client Q49</a></p>
+      <p class="replaced" data-part="replaced">ข้อนี้ถูกแทนด้วย <a href="#q337">Q337</a></p>
+    </div>
+    <div class="q" id="q337">
+      <p><b>Q337</b> · ปุ่มเปลี่ยนภาษาอยู่ตรงไหนของแถบล่าง</p>
+      <p class="answer"><b>เลือก</b> ในแถบล่าง ติดกับเลขเวอร์ชัน โดยอยู่ซ้ายของเลข ทุกเมนู · ยังเป็น dropdown และเริ่มเป็นอังกฤษเหมือนเดิม · หน้าเลือก workspace ใช้ตำแหน่งเดียวกัน <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/top_bar.rs</code> <code>packages/ui/src/shell/footer.rs</code> <code>packages/ui/src/screens/choose/mod.rs</code> <code>drafts/</code></p>
+      <p class="replaces"><b>แทนข้อ</b> <a href="#q336">Q336</a></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 67 · ช่องว่างที่ผู้ตรวจรอบสองพบ</h3>
+    <div class="q" id="q338">
+      <p><b>Q338</b> · ที่อยู่ของ request กลายเป็นเส้นทางอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> เปลี่ยนแค่ host</p>
+      <p class="answer"><b>เลือก</b> ตัด scheme, host, port และตัวแปรที่อยู่หน้าสุด เช่น {{base_url}} ออก ที่เหลือคือเส้นทาง · path ที่อยู่ใน servers ของ OpenAPI หรือ basePath ของ Swagger คงไว้ เช่น /v1/orders เพื่อให้แอปเปลี่ยนแค่ host แล้วใช้ได้ · ตัวแปรกลาง path เช่น /orders/{{id}} กลายเป็น /orders/:id · ค่าเริ่มต้นที่เห็นในหน้าสร้างแก้ส่วนหน้าได้ทั้งชุด <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code> <code>packages/codec</code></p>
+    </div>
+    <div class="q" id="q339">
+      <p><b>Q339</b> · ตัวอย่างที่คำขอยังเป็น {{id}} สร้างเงื่อนไขได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> ข้ามค่าที่ยังเป็นตัวแปร</p>
+      <p class="answer"><b>เลือก</b> เพิ่มจาก Q323: ค่าที่ยังมี {{...}} ไม่กลายเป็นเงื่อนไข เพราะจะไม่มีวันตรง · ถ้าไม่เหลือเงื่อนไขใดที่ต่างจากคำตอบหลัก คำตอบนั้นเรียกได้ด้วยชื่อเท่านั้น และหน้าสร้างบอกไว้พร้อมปุ่มเพิ่มเงื่อนไขเอง <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/application/src/mock</code></p>
+    </div>
+    <div class="q" id="q340">
+      <p><b>Q340</b> · เว็บที่อนุญาตแล้วยิงแบบไม่มี Origin ได้ไหม</p>
+      <p class="advice"><b>แนะนำ</b> 403 เสมอ</p>
+      <p class="answer"><b>เลือก</b> แทนข้อยกเว้นใน Q330: คำขอ cross-site ที่ไม่มี Origin ได้ 403 เสมอ แม้เว็บนั้นอยู่ในรายชื่อ เพราะบอกไม่ได้ว่ามาจากเว็บไหน · หน้าเว็บที่เรียกด้วย fetch ส่ง Origin เสมอ จึงใช้ได้ตามปกติ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code></p>
+    </div>
+    <div class="q" id="q341">
+      <p><b>Q341</b> · เพดานของแต่ละกรณีได้ status อะไร</p>
+      <p class="advice"><b>แนะนำ</b> บอก status ทุกกรณี</p>
+      <p class="answer"><b>เลือก</b> body เกิน 10 MB ได้ 413, header เกิน 64 KB ได้ 431, การเชื่อมต่อที่ 257 ขึ้นไปได้ 503 แล้วปิด · server จริงไม่ตอบใน 30 วินาทีได้ 504 และต่อไม่ติดได้ 502 · redirect จาก server จริงส่งกลับให้แอปตามเดิม · เวลาปิดการเชื่อมต่อว่างใน Q334 ไม่นับขณะกำลังหน่วงคำตอบ · regex ยาวไม่เกิน 1,000 ตัวอักษร ตรวจตอนบันทึก และใช้ตัวเทียบที่เวลาไม่พุ่งตามข้อความ <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/mock</code> <code>packages/domain/src/mock</code></p>
+    </div>
+    <div class="q" id="q342">
+      <p><b>Q342</b> · สอง branch เพิ่มเส้นทางเดียวกันแล้ว merge มาซ้ำกัน</p>
+      <p class="advice"><b>แนะนำ</b> เตือน ไม่หยุด Mock</p>
+      <p class="answer"><b>เลือก</b> เปิดได้ตามปกติ ใช้ไฟล์แรกตามชื่อ และขึ้นเตือนที่ทั้งสองเส้นทางจนกว่าผู้ใช้จะลบหรือแก้ตัวใดตัวหนึ่ง <span class="who">Claude</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/domain/src/mock</code> <code>packages/store</code></p>
+    </div>
+  </div>
+  <div class="round">
+    <h3>รอบ 68 · ตำแหน่งของปุ่ม MCP</h3>
+    <div class="q" id="q343">
+      <p><b>Q343</b> · ปุ่ม MCP อยู่ตรงไหนของแถบเมนู</p>
+      <p class="answer"><b>เลือก</b> อยู่กลุ่มล่างของแถบเมนู ระหว่าง Mock Server กับตั้งค่า · ยังเป็นเมนูของตัวเองและมีตัวเลขงานที่รอผู้ใช้เหมือนเดิม <span class="who">ผู้ใช้</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail</code> <code>packages/domain/src/settings.rs</code> <code>drafts/</code></p>
+    </div>
+    <div class="q" id="q344">
+      <p><b>Q344</b> · คีย์ลัดและการเรียงเมนูเปลี่ยนอย่างไร</p>
+      <p class="advice"><b>แนะนำ</b> อยู่กับที่ เลขตามลำดับที่เห็น</p>
+      <p class="answer"><b>เลือก</b> อยู่กับที่เหมือน Mock Server และตั้งค่า · เมนูที่เรียงใหม่ได้เหลือ 7 อัน ใช้ ⌘1 ถึง ⌘7 · Mock Server ใช้ ⌘8 และ MCP ใช้ ⌘9 ตามลำดับที่เห็นบนจอ แทนเลข ⌘9 ของ Mock Server ใน Q327 และจำนวน 8 เมนูใน Q135 · ลำดับที่ผู้ใช้เคยเก็บไว้ยังใช้ได้ โดยข้ามชื่อ MCP <span class="who">Claude</span> <span class="badge assumed">assumed</span></p>
+      <p class="touches"><b>เกี่ยวกับ</b> <code>packages/ui/src/shell/rail</code> <code>packages/ui/src/actions.rs</code> <code>packages/domain/src/settings.rs</code></p>
+    </div>
+  </div>
+  <h3 data-part="facts">ข้อเท็จจริงที่ตรวจ</h3>
+  <ul>
+    <li>Bruno มี Mock Server แบบ Beta ตั้งแต่รุ่น 4.1.0 ใช้ไฟล์ <code>mocks/*.yml</code> และรันจาก CLI ไม่ได้ · เอกสารเว็บแสดงรูปแบบเก่า แต่โค้ดเขียน <code>mockserver: 2.0.0</code> ที่มี <code>info</code>, <code>config</code>, <code>routes</code>, <code>match</code> · ที่มา: docs.usebruno.com/mock-servers, <code>packages/bruno-filestore/src/formats/yml/mock-server</code> ใน github.com/usebruno/bruno อ่านเมื่อ 2027-01-02 (MIT)</li>
+    <li>ตัวเลือกคำตอบของ Bruno ตรวจตัวที่มีเงื่อนไขก่อน แล้วใช้ตัวแรกที่ไม่มีเงื่อนไข และส่ง CORS <code>*</code> ให้ทุกเว็บ · ที่มา: <code>mock-rule-matcher.js</code> กับ <code>mock-server.js</code> ของ Bruno</li>
+    <li>ผู้ใช้ Bruno ขอ: ส่งต่อคำขอที่ไม่ตรง, รันจาก CLI, ใส่ค่าจากคำขอในคำตอบ และดู body ของคำขอที่เข้ามา · ที่มา: github.com/usebruno/bruno/discussions/9014</li>
+    <li>Postman มีสองแบบ: Mock server บน cloud ที่ตอบจากตัวอย่างใน Collection ด้วยการให้คะแนน และ mock ที่เขียนด้วย JavaScript ซึ่งรันในเครื่องได้ · ที่มา: learning.postman.com/docs/design-apis/mock-apis (v12) อ่านเมื่อ 2027-01-02</li>
+    <li>ร่าง <code>drafts/import.html</code> ของช่วง 3 บอกผู้ใช้ว่าพิราบไม่มี mock server และไม่มีที่เก็บตัวอย่างคำตอบ ช่วงนี้ต้องแก้ข้อความสองจุดนั้น · ที่มา: branch <code>feat/phase-3-import-realtime</code></li>
+    <li><code>hyper</code> 1.13.1 (MIT), <code>hyper-util</code> 0.1.23 (MIT) และ <code>regex</code> 1.13.2 (MIT หรือ Apache-2.0) มีใน <code>Cargo.lock</code> อยู่แล้ว · ที่มา: Cargo.lock และ crates.io</li>
+    <li>บน macOS เปิดฟังที่ 127.0.0.1 สำเร็จได้ทั้งที่โปรแกรมอื่นฟังทุกที่อยู่ของ port เดียวกัน จึงต้องลองต่อก่อนเปิดด้วย · ที่มา: หมายเหตุใน <code>mock-server.js</code> ของ Bruno ยังไม่ได้ลองเองในเครื่องนี้</li>
+    <li>เลขคำถามเริ่มที่ Q301 เพื่อไม่ชนกับช่วง 3 ที่ใช้ถึง Q195 และยังเพิ่มอยู่</li>
+    <li>package ของทีม Postman เป็น JavaScript ไฟล์เดียวที่ส่งค่าออกด้วย <code>module.exports</code> และเรียกด้วย <code>@team-domain/package-name</code> หน้าเอกสารไม่มีวิธี export · ที่มา: learning.postman.com/docs/tests-and-scripts/write-scripts/packages/package-library อ่านเมื่อ 2027-01-02</li>
+    <li>ไฟล์ Postman v2.1 เก็บตัวอย่างใน <code>response[]</code> พร้อม <code>originalRequest</code>, <code>code</code>, <code>header</code> และ <code>body</code> · mock แบบ JavaScript อยู่ใน <code>postman/mocks/&lt;ชื่อ&gt;/config.yaml</code> กับไฟล์ <code>.js</code> · ที่มา: schema.postman.com/collection/json/v2.1.0 และ learning.postman.com/docs/design-apis/mock-apis/mocks/create-a-mock</li>
+    <li>ลองแล้วว่า <code>Create order.examples.yaml</code> แปลงเป็น <code>DocPath</code> ชนิด Request ได้ และกติกาใน <code>packages/domain/src/doc_path.rs</code> รับเฉพาะนามสกุล <code>.yaml</code> จึงไม่รับ <code>.yml</code> · ที่มา: ผู้ตรวจอิสระรัน crate <code>packages/domain</code> และอ่านโค้ดซ้ำ</li>
+  </ul>
+  <p class="meta" data-part="plan"><a href="../plan.html#decisions">ดูการตัดสินใจทั้งหมดในแผนหลัก</a></p>
+</section>
+
+<section id="design">
+  <h2>การออกแบบ</h2>
+  <p>Mock ตอบจากไฟล์ใน workspace เท่านั้น การเลือกคำตอบเป็นกติกาล้วนที่ไม่แตะเครือข่าย จึงบอกเหตุผลของทุกคำตอบได้ และใช้กติกาเดียวกับ Bruno</p>
+  <p><a href="../diagrams/mock-answer/mock-answer.html"><img src="../diagrams/mock-answer/mock-answer.svg" alt="ผังการตอบคำขอ: Mock ตรวจผู้เรียก หาเส้นทาง เลือกคำตอบ ใส่ค่า แล้วตอบ เว็บที่ไม่อนุญาตได้ 403 คำขอที่ไม่มีเส้นทางได้ 404 หรือส่งต่อไป server จริงถ้าผู้ใช้เปิดไว้"></a></p>
+  <figure class="draft">
+    <figcaption><a href="../drafts/mock.html">Mock Server, ตัวอย่างคำตอบ และหน้า import</a> <span class="badge">รอคุณดู</span></figcaption>
+    <div class="screen"><iframe src="../drafts/mock.html" title="Mock Server ทุกสถานะ" loading="lazy" sandbox="allow-scripts"></iframe></div>
+  </figure>
+  <h3>พิราบเทียบกับ Bruno และ Postman</h3>
+  <table>
+    <thead><tr><th scope="col">เรื่อง</th><th scope="col">Bruno 4.4 (Beta)</th><th scope="col">Postman 12</th><th scope="col">พิราบ</th></tr></thead>
+    <tbody>
+      <tr><td>รันที่ไหน</td><td>ในเครื่อง</td><td>บน cloud จากตัวอย่าง หรือในเครื่องจาก JavaScript</td><td>ในเครื่อง ไม่ต้องมีบัญชี</td></tr>
+      <tr><td>เลือกคำตอบ</td><td>เงื่อนไข แล้วตัวหลัก</td><td>ให้คะแนนความใกล้เคียง หรือโค้ด</td><td>เงื่อนไข แล้วตัวหลัก</td></tr>
+      <tr><td>บอกเหตุผล</td><td>มี</td><td>ไม่พบในเอกสารที่อ่าน</td><td>มี พร้อม header และ body ที่ได้รับ</td></tr>
+      <tr><td>คำขอที่ไม่มีเส้นทาง</td><td>404</td><td>ข้อผิดพลาด</td><td>404 หรือส่งต่อไป server จริง</td></tr>
+      <tr><td>เว็บที่เรียกได้</td><td>ทุกเว็บ</td><td>ตั้งค่าได้ในแบบ JavaScript</td><td>localhost และเว็บที่ผู้ใช้เพิ่ม</td></tr>
+    </tbody>
+  </table>
+  <h3>รูปของไฟล์ (ร่าง ชื่อช่องนิ่งตอนสร้าง)</h3>
+  <pre><code>pirap/
+  mocks/shop-api/mock.yaml            ชื่อ, port, หน่วงเวลา, server จริง, เว็บที่เรียกได้, เอกสารต้นทาง
+  mocks/shop-api/get-orders-id.yaml   หนึ่งเส้นทางกับทุกคำตอบของมัน
+  collections/orders/Create order.yaml
+  collections/orders/Create order.examples.yml
+  packages/@shop/helpers.js           โค้ดที่ผู้ใช้วางครั้งเดียว</code></pre>
+</section>
+
+<section id="try">
+  <h2>ลองใช้</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นสร้าง</p>
+</section>
+
+<section id="verify">
+  <h2>หลักฐาน</h2>
+  <p class="empty-note">ยังว่าง · จะมีหลังขั้นทดสอบและรีวิว</p>
+</section>
+
+<section id="next">
+  <h2>ส่งมอบและขั้นต่อไป</h2>
+  <ul>
+    <li>เริ่มสร้างเมื่อช่วง 3 ผ่านครบทุกข้อ และคุณสั่ง</li>
+    <li>ก่อนเริ่ม: ดูร่างหน้าจอ และตอบเรื่องที่รออยู่ใน การตัดสินใจ</li>
+    <li>ไว้รุ่นถัดไป: จำลอง WebSocket, SSE, gRPC และ Kafka, script ใน Mock, body เป็นไฟล์, เปิดให้เครื่องอื่นเรียก, และคำสั่งรัน Mock จาก terminal · AI สั่ง Mock ผ่าน MCP ได้ตั้งแต่ <a href="06-mcp.html">ช่วง 6</a></li>
+  </ul>
+</section>
+
+<section id="context">
+  <h2>บริบท</h2>
+  <ul>
+    <li>ก่อนช่วงนี้พิราบมีแต่ฝั่งส่ง: <code>packages/net</code> ส่ง request และ <code>packages/codec</code> อ่านไฟล์ ยังไม่มีส่วนที่เปิด port</li>
+    <li>ตัวอ่านไฟล์ Postman, Bruno, OpenAPI และ HAR กับตัวสร้าง body จาก schema มาจากช่วง 3 ช่วงนี้ต่อจากนั้น จึงเริ่มก่อนช่วง 3 จบไม่ได้</li>
+    <li><code>pm.require</code> ของช่วง 2 โหลดได้เฉพาะ npm กับ JSR และ <code>packages/domain/src/package_lock.rs</code> ปฏิเสธชื่อแบบ <code>@team/name</code></li>
+    <li>แผนนี้เขียนบน branch <code>docs/phase-mock-server</code> จาก <code>main</code> ร่าง import กับเปลือกของร่างหน้าจออ่านจาก branch ของช่วง 3</li>
+  </ul>
+</section>
+
+<section id="glossary">
+  <h2>คำศัพท์</h2>
+  <p><b>Mock Server</b>, <b>Route</b>, <b>Mock response</b>, <b>Example</b> และ <b>Team package</b> อยู่ใน <a href="../../../memory/GLOSSARY.md">อภิธานศัพท์</a> · <b>Origin</b> คือเว็บที่หน้าเว็บผู้เรียกเปิดมาจาก · <b>HAR</b> คือไฟล์บันทึกคำขอกับคำตอบจากเบราว์เซอร์</p>
+</section>
+
+<section id="units">
+  <h2 id="units-title">งานย่อย</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="units-title">
+  <table>
+    <thead><tr><th>#</th><th>งาน</th><th>รอ</th><th>ไฟล์</th><th>ตรวจด้วย</th><th>สถานะ</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>ชนิดและกติกาใน domain: เส้นทาง, คำตอบ, เงื่อนไข, การเลือกคำตอบพร้อมเหตุผล, การใส่ค่าจากคำขอ, ตัวอย่าง (Example) ของ Request และเมนู Mock ของ History ตาม Q304, Q306 ถึง Q310, Q322, Q332, Q333 กับ Q335 เป็นฟังก์ชันล้วน ไม่แตะเครือข่ายหรือไฟล์ และเพิ่ม <code>regex</code> ในรายชื่อ crate ที่ domain ใช้ได้</td><td>ช่วง 3</td><td><code>packages/domain/src/mock, packages/domain/src/request/example.rs, packages/domain/src/history.rs, packages/domain/tests, packages/domain/Cargo.toml, Cargo.toml, e2e/tests/layers.rs</code></td><td>cargo test -p pirap-domain --test mock_match และ cargo test -p pirap-e2e --test layers ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>2</td><td>ไฟล์ใน workspace: mocks/, ไฟล์ตัวอย่างข้าง request และ packages/ ของทีม พร้อมร่าง, การสลับ branch, การย้ายกับลบตาม request, ตัวตรวจค่าลับ, การยอมต่อเครื่อง และ History ตาม Q314, Q316, Q317, Q322, Q324, Q328, Q329 และ Q333</td><td>1</td><td><code>packages/store, packages/domain/src/doc_path.rs, packages/domain/src/history.rs, packages/application/src/save_guard.rs, packages/application/src/session, packages/application/src/ports</code></td><td>cargo test -p pirap-store --test mocks และ --test examples ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>3</td><td>ตัวเปิด port: package mock ที่ใช้ hyper กับ port ของชั้น application สำหรับเริ่ม หยุด และเปลี่ยนเส้นทางขณะเปิด, ตรวจ Host กับเว็บ, CORS, เพดาน, หน่วงเวลา, ตัดการเชื่อมต่อ และรายการคำขอ ตาม Q312, Q313, Q315, Q320, Q330, Q331 และ Q334 แล้วต่อเข้าโปรแกรมจริง</td><td>1, 2</td><td><code>packages/mock, packages/application/src/mock, packages/application/src/ports, packages/pirap/src, packages/README.md, e2e/tests/layers.rs, e2e/tests/mock_hostile.rs, e2e/tests/mock_lifecycle.rs, Cargo.toml</code></td><td>cargo test -p pirap-mock, mock_hostile และ mock_lifecycle ผ่าน และ layers กับ folders ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>4</td><td>ตัวแปลงไฟล์: Mock ของ Bruno v1 กับ v2 เข้า และ v2 ออก, ตัวอย่างของ Postman, Bruno และ OpenAPI เข้าและออก, HAR, เส้นทางจาก OpenAPI กับ Swagger 2.0, mock แบบ JavaScript ของ Postman และชื่อ package ที่ขาด ตาม Q301, Q302, Q323 และ Q325</td><td>1</td><td><code>packages/codec, tasks/verify-exports.sh</code></td><td>cargo test -p pirap-codec --test mock_files และ --test examples ผ่าน กับไฟล์จริงจาก Bruno 4.4 และ Postman 12</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>5</td><td>งานในชั้น application ที่ใช้หลายแหล่งพร้อมกัน: สร้าง Mock จาก Collection โดยใช้ตัวอย่างก่อน History, ป้ายตัวอย่างเปลี่ยนพร้อมความต่าง, อ่านเอกสาร OpenAPI ใหม่โดยไม่ทับงานผู้ใช้, เลิกทำ import และ package ของทีมที่ <code>pm.require("@team/name")</code> อ่านจาก workspace พร้อมการเชื่อถือด้วย hash ทีละตัว แม้ package เรียกกันเอง ตาม Q302, Q319, Q323, Q324 และ Q335</td><td>2, 3, 4</td><td><code>packages/application/src/mock, packages/application/src/session, packages/application/src/ports/packages.rs, packages/script, packages/domain/src/package_lock.rs, e2e/tests/mock_server.rs, e2e/tests/import_all_in.rs, e2e/tests/secret_leak.rs</code></td><td>mock_sources, team_packages, mock_server, import_all_in และ secret_leak ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>6</td><td>ส่งต่อไป server จริงและเก็บคำตอบจริงมาเป็นคำตอบจำลอง ตาม Q311, Q329 และ Q331 · ถ้าตัดออก ให้ตัดช่องส่งต่อในงาน 7, การทดสอบ T8 และสถานะ set กับ consent ของร่างด้วย</td><td>5</td><td><code>packages/mock, packages/net, packages/application/src/mock, e2e/tests/mock_forward.rs</code></td><td>cargo test -p pirap-e2e --test mock_forward ผ่าน</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>7</td><td>หน้าจอ: เมนู Mock Server กับจุดที่ไอคอน, รายการ, เส้นทาง, คำตอบ, คำขอที่เข้ามา, ตั้งค่า, คำถามก่อนส่งต่อ, อ่านเอกสารใหม่, แท็บ Examples กับความต่าง, เพิ่มเข้า Mock, หน้า import ที่รับทั้งสามอย่าง, หน้า package ของทีม, แท็บ Mock ของ History, คีย์ลัด, ⌘K, ย้ายปุ่มภาษาลงแถบล่างตาม Q337 ย้าย MCP ลงกลุ่มล่างตาม Q343 และสองภาษา เริ่มจากแก้ร่าง import, request, devtools, settings และ history ให้ตรงกับร่าง mock</td><td>5, 6</td><td><code>packages/ui, packages/icons, packages/text, packages/domain/src/settings.rs, drafts/</code></td><td>cargo test -p pirap-ui --test mock ผ่าน และทุกสถานะตรงกับร่าง</td><td><span class="badge">todo</span></td></tr>
+      <tr><td>8</td><td>ออกรุ่น 0.4.0: เลขรุ่น, CHANGELOG, DMG, หน้า docs ใหม่ <code>mock-servers.md</code>, แก้ <code>scripts.md</code> กับ <code>import-export.md</code> ที่บอกว่าไม่รองรับ, เลื่อนเลขรุ่นของช่วงที่เหลือใน docs กับ README สองภาษา และแถวใหม่ใน perf</td><td>7</td><td><code>Cargo.toml, CHANGELOG.md, docs/, README.md, README.th.md, tasks/doc-shots.sh, tasks/perf-budgets.json, e2e/examples/perf</code></td><td>./tasks/release-check.sh 0.4.0 และ ./tasks/check.sh docs ผ่าน</td><td><span class="badge">todo</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="tests">
+  <h2 id="tests-title">การทดสอบ</h2>
+  <p class="meta">การทดสอบที่ผ่าน <b data-gate-count>0/12</b></p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tests-title">
+  <table>
+    <thead><tr><th>#</th><th>พิสูจน์อะไร</th><th>ชั้น</th><th>วิธี</th><th>ผ่านเมื่อ</th><th>สถานะ</th><th>หลักฐาน</th></tr></thead>
+    <tbody>
+      <tr data-gate="T1" data-status="todo"><td>T1</td><td>แอปจริงเรียก Mock แทน API จริงได้</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mock_server</code> สร้าง Mock จากเอกสาร axum-autodoc 3.0, 3.1 และ 3.2, จาก Swagger 2.0 ที่มี basePath, จาก OpenAPI ที่ servers มี path, จากไฟล์ mock ของ Bruno และจาก Collection ของ Postman ที่ใช้ {{base_url}} แล้วเรียกทุกเส้นทางด้วย client ที่ไม่ใช่ของพิราบโดยเปลี่ยนแค่ host รวมคำตอบที่หน่วงเวลา 200 ms และที่ตัดการเชื่อมต่อ</td><td>ทุกเส้นทางได้ status, header และ body ตรงกับไฟล์ต้นทาง รวม HEAD, / ท้าย path และอักขระไทยใน path, หน่วงเวลาคลาดไม่เกิน 50 ms และคำตอบที่ตัดการเชื่อมต่อไม่ส่ง byte ใด</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T2" data-status="todo"><td>T2</td><td>เลือกคำตอบถูกตัว และตรงกับ Bruno</td><td>unit</td><td><code>cargo test -p pirap-domain --test mock_match</code> กับชุดกรณีที่รันผ่านตัวเลือกของ Bruno 4.4 แล้วบันทึกผลไว้ และกรณีของพิราบเอง: ครั้งที่เรียก, header ของ Postman, ค่าที่หายไป และ JSON ที่อ่านไม่ได้</td><td>ผลตรงกันทุกกรณีที่ Bruno รองรับ และเหตุผลบอกข้อที่ไม่ตรงพร้อมค่าที่ได้จริง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T3" data-status="todo"><td>T3</td><td>ไฟล์เข้าออกได้ และไม่มีอะไรหายเงียบ</td><td>integration</td><td><code>cargo test -p pirap-codec --test mock_files</code> และ <code>--test examples</code> แล้ว <code>./tasks/verify-exports.sh mock</code> ให้ @usebruno/filestore แบบล็อกรุ่นเปิดไฟล์ที่ export</td><td>Bruno เปิดได้ เข้าแล้วออกได้ค่าเดิม และทุกส่วนที่ต่างอยู่ในรายงาน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T4" data-status="todo"><td>T4</td><td>สามรายการที่เคยนำเข้าไม่ได้ ใช้ได้จริง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test import_all_in</code> นำเข้าไฟล์ Postman ที่มีตัวอย่าง 12 รายการใน 7 request ซึ่งบางรายการเป็น /orders/{{id}} และ script ที่เรียก <code>@shop/helpers</code> วางโค้ด package สร้าง Mock จากตัวอย่าง ส่ง request ไปที่ Mock แก้ตัวอย่างหนึ่งรายการ ลบ request นอกแอปหนึ่งรายการ แก้เอกสาร OpenAPI แล้วอ่านใหม่ จากนั้นเลิกทำ import</td><td>ตัวอย่างอยู่ครบใต้ request ของมัน, Mock ตอบครบ 12 คำตอบด้วยเงื่อนไขหรือชื่อ, ไม่มีเงื่อนไขใดมี {{, script ที่ใช้ package ผ่านหลังผู้ใช้เชื่อถือและไม่รันก่อนหน้านั้น, ตัวอย่างที่แก้ขึ้นป้ายพร้อมความต่าง, ตัวอย่างที่ไม่มีเจ้าของถูกบอกและไม่หาย, การอ่านเอกสารใหม่ไม่ทับคำตอบที่ผู้ใช้แก้ และเลิกทำแล้วถามก่อนเอาส่วนที่แก้ต่อออก ที่เหลือไม่มี Mock, ตัวอย่าง หรือ package ค้าง</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T5" data-status="todo"><td>T5</td><td>เว็บอื่นและเครื่องอื่นเรียก Mock ไม่ได้ และคำขออันตรายไม่ทำให้ค้าง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mock_hostile</code>: Origin แปลกปลอมและ null, คำขอที่มี <code>Sec-Fetch-Site: cross-site</code> แต่ไม่มี Origin, เว็บที่เพิ่มมากับไฟล์จาก git, Host แปลกปลอม, Host เป็น 10.0.2.2 กับ host.docker.internal, ที่อยู่ของเครื่องใน LAN, body 11 MB, header และ body ที่ส่งไม่จบ, 300 การเชื่อมต่อ, regex ที่ยาวมาก, ค่าจากคำขอที่มีขึ้นบรรทัดใหม่, เครื่องหมายคำพูด, แท็ก HTML กับ XML, <code>1,"admin":true</code> ในช่องที่ไม่มีเครื่องหมายคำพูด และค่าที่มี <code>{{$guid}}</code></td><td>เว็บอื่นได้ 403 และไม่ได้เนื้อคำตอบ, cross-site ที่ไม่มี Origin ได้ 403 แม้เว็บอยู่ในรายชื่อ, เว็บจากไฟล์ได้ 403 จนผู้ใช้ยอม, หน้าเว็บจาก localhost:5173 อ่านคำตอบได้และคำขอ OPTIONS ก่อนส่งผ่าน, สอง Host ของ emulator กับ Docker ใช้ได้, LAN ต่อไม่ติด, body 11 MB ได้ 413, การเชื่อมต่อที่ 257 ได้ 503, header ค้างจบใน 7 วินาทีและ body ค้างใน 32 วินาที, regex ที่ยาวเกินบันทึกไม่ได้และที่เหลือเทียบใน 50 ms, header ไม่ถูกแทรก, JSON มีช่องเท่าเดิม และไม่มีค่าใดถูกแทนสองรอบ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T6" data-status="todo"><td>T6</td><td>ค่าลับไม่หลุดผ่าน Mock, ตัวอย่าง หรือ package</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test secret_leak</code> เพิ่มทาง: คำตอบจริงที่มี token กับ Set-Cookie, กดบันทึกคำตอบที่เพิ่งได้เป็นตัวอย่างจาก request ที่ใช้ตัวแปรลับใน URL, header และ body, ตัวอย่างจากไฟล์ import, โค้ด package, header ของคำขอที่เข้ามา แล้วค้นไฟล์ที่เข้า git, History, ร่าง, ไฟล์ export และรายการคำขอ</td><td>พบค่าลับเฉพาะใน *.secret และที่ซึ่งผู้ใช้เลือกเก็บตามเดิม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T7" data-status="todo"><td>T7</td><td>เริ่ม หยุด และสลับ branch แล้วไม่มีอะไรค้าง</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mock_lifecycle</code>: port ที่โปรแกรมอื่นใช้ทั้งแบบ 127.0.0.1 และทุกที่อยู่, เปิด 10 Mock, แก้ขณะเปิด, สลับไป branch ที่ไม่มี Mock, merge ที่ทำให้เส้นทางซ้ำ, เปลี่ยน workspace, การเชื่อมต่อว่าง 30 วินาที, คำตอบที่หน่วง 60 วินาที, ปิดแอป และ kill ขณะมีคำขอที่หน่วงอยู่</td><td>port ว่างภายใน 1 วินาทีทุกกรณี, ไม่เริ่มเองเมื่อเปิดแอปใหม่, แก้แล้วคำขอถัดไปได้ของใหม่, เส้นทางซ้ำขึ้นเตือนและ Mock ยังตอบ, คำตอบที่หน่วง 60 วินาทีมาถึง และร่างไม่หาย</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T8" data-status="todo"><td>T8</td><td>ส่งต่อไป server จริงถูกต้องและปลอดภัย</td><td>end-to-end</td><td><code>cargo test -p pirap-e2e --test mock_forward</code>: body ใหญ่, redirect, server ที่ไม่ตอบ, ที่อยู่ที่วนกลับมา Mock เอง, Mock ก ไป ข แล้วกลับมา ก, ที่อยู่ส่งต่อที่เปลี่ยนเพราะสลับ branch, หน้าเว็บจาก localhost:5173 ที่อ่านคำตอบซึ่งส่งต่อ และเว็บที่ไม่อนุญาตทั้งที่มีและไม่มี Origin ถ้าผู้ใช้ตัดงาน 6 ออก ให้ตัดข้อนี้พร้อมกัน</td><td>ปลายทางได้คำขอเดิมทุก byte ยกเว้น Host, header ของการเชื่อมต่อ และ header กันวนตาม Q331, ไม่มีค่าลับของพิราบ, redirect ส่งกลับตามเดิม, server ที่ไม่ตอบได้ 504 ใน 31 วินาที, วนแล้วได้ 508, ที่อยู่ใหม่ไม่ได้รับคำขอใดจนผู้ใช้ยอม, หน้าเว็บอ่านคำตอบได้, คำขอขึ้นใน Network และเว็บที่ไม่อนุญาตไม่ถูกส่งต่อ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T9" data-status="todo"><td>T9</td><td>หน้าจอใช้ได้ด้วยเมาส์และคีย์บอร์ด และตรงกับร่าง</td><td>look</td><td><code>cargo test -p pirap-ui --test mock</code> แล้วเปิด Pirap Dev.app เทียบกับร่าง mock ทั้ง 20 สถานะ สองธีม สองภาษา ที่ความกว้าง 1280 และดูว่าใช้ได้ครบที่ 900 ซึ่งร่างไม่ได้วาด</td><td>ไม่มีสถานะที่ขาด ข้อความไม่ล้น และผู้ใช้รับ</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T10" data-status="todo"><td>T10</td><td>เร็วพอ และไม่ทำให้แอปช้า</td><td>performance</td><td><code>./tasks/perf.sh</code> เพิ่มแถว: Mock 500 เส้นทางที่ 1,000 คำขอต่อวินาที ขณะเปิดหน้าคำขอที่เข้ามา, สร้าง Mock จาก OpenAPI 1,000 operation และเปิด Collection ที่มีตัวอย่าง 2,000 รายการ</td><td>ตอบ p95 ไม่เกิน 5 ms, เฟรมไม่เกิน 16.7 ms, หน่วยความจำของรายการคำขอไม่เกิน 150 MB ต่อ Mock และค่าของช่วงก่อนยังผ่าน</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T11" data-status="todo"><td>T11</td><td>ของเดิมไม่พัง และผ่านผู้ตรวจอิสระ</td><td>review</td><td><code>./tasks/check.sh</code>, <code>hamcache:review</code> รวมด้านความปลอดภัย, <code>comments.py --check</code> และแก้โค้ดให้ผิดทีละจุดเพื่อดูว่า test ใหม่ล้ม แล้วเปิด workspace ของรุ่น 0.3.0 ที่มี request ชื่อ <code>X.examples</code> ด้วยรุ่นนี้ และเปิด workspace ใหม่ด้วยแอปรุ่น 0.3.0</td><td>exit 0, ไม่มีข้อค้างระดับกลางขึ้นไป, ไฟล์จากรุ่น 0.3.0 เปิดได้โดยไม่ถูกเขียนใหม่, <code>X.examples</code> ยังเป็น request, รุ่น 0.3.0 ไม่เห็นไฟล์ตัวอย่างเป็น request และไม่เขียนทับ และทุกจุดที่แก้ให้ผิดมี test ล้ม</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+      <tr data-gate="T12" data-status="todo"><td>T12</td><td>รุ่น 0.4.0 ดาวน์โหลดแล้วเปิดได้ และ docs ใช้ภาพจริง</td><td>end-to-end</td><td><code>./tasks/release-check.sh 0.4.0</code> และ <code>./tasks/package-dmg.sh 0.4.0</code> แล้วติดตั้งจาก DMG ของ workflow บนเครื่องที่ไม่เคยมีพิราบ และเทียบทุกจุดใน docs กับ README ที่คู่ชื่อเมนูกับเลขรุ่น ให้ตรงกับตารางรุ่นในแผนหลัก</td><td>คำสั่ง exit 0, แอปเปิดได้, ไม่มีหน้าใดบอกเลขรุ่นเก่า และไม่มีหน้าใดบอกว่าพิราบไม่รองรับสามเรื่องใน Q321</td><td class="gate-status"><b>todo</b></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+</main>
+</div>
+<script type="module">
+const plain = text => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+const isThai = document.documentElement.lang.startsWith('th')
+const addCopyButton = text => {
+  const words = isThai
+    ? { copy: 'คัดลอก prompt', copied: 'คัดลอกแล้ว', failed: 'คัดลอกไม่ได้ เลือกข้อความให้แล้ว กดคัดลอกเอง' }
+    : { copy: 'Copy the prompt', copied: 'Copied', failed: 'Copying failed. The text is selected, so copy it yourself.' }
+  const row = document.createElement('p')
+  row.className = 'copy'
+  row.innerHTML = '<button type="button"></button><span role="status"></span>'
+  const [button, report] = row.children
+  button.textContent = words.copy
+  let timer = 0
+  button.addEventListener('click', async () => {
+    clearTimeout(timer)
+    report.textContent = ''
+    let isCopied = true
+    try {
+      await navigator.clipboard.writeText(text.textContent)
+    } catch {
+      getSelection().selectAllChildren(text)
+      isCopied = document.execCommand('copy')
+    }
+    report.textContent = isCopied ? words.copied : words.failed
+    if (isCopied) timer = setTimeout(() => (report.textContent = ''), 4000)
+  })
+  text.parentElement.before(row)
+}
+const work = document.querySelector('header[data-status]')
+const home = work?.querySelector('.back[href="../index.html"]') ?? null
+if (location.protocol === 'file:' && home !== null) {
+  const note = document.createElement('p')
+  note.className = 'back'
+  note.textContent = isThai
+    ? 'เปิดหน้าโปรเจ็คได้จาก history view: พิมพ์ /hamcache history ใน session ของโปรเจ็คนี้'
+    : "Open the project page from the history view: type /hamcache history in this project's session"
+  home.replaceWith(note)
+}
+const next = document.querySelector('#frame > details.talk[data-next]')
+if (work !== null && next !== null && work.dataset.status !== 'done' && work.dataset.handoff) {
+  const words = isThai
+    ? { title: 'ทำงานต่อ', lead: 'เปิด session ใหม่ในโปรเจ็คนี้ แล้ววาง prompt นี้' }
+    : { title: 'Resume', lead: 'Open a new session in this project and paste this prompt.' }
+  const section = document.createElement('section')
+  section.id = 'resume'
+  section.innerHTML = '<h2></h2><p class="lead"></p>'
+  section.querySelector('h2').textContent = words.title
+  section.querySelector('.lead').textContent = words.lead
+  section.append(next.querySelector('.prompt'))
+  next.remove()
+  document.querySelector('main').prepend(section)
+  const link = document.createElement('a')
+  link.href = '#resume'
+  link.textContent = words.title
+  const menu = work.querySelector('nav')
+  const list = menu.querySelector('.open') ?? menu
+  list.prepend(link)
+}
+for (const text of document.querySelectorAll('pre.prompt > code')) addCopyButton(text)
+const gates = [...document.querySelectorAll('tr[data-gate]')]
+const passed = gates.filter(row => row.dataset.status === 'pass').length
+for (const count of document.querySelectorAll('[data-gate-count]')) count.textContent = `${passed}/${gates.length}`
+for (const strip of document.querySelectorAll('[data-gate-pips]')) {
+  strip.replaceChildren(...gates.map(row => {
+    const pip = document.createElement('i')
+    pip.dataset.status = row.dataset.status
+    pip.title = `${row.dataset.gate} ${row.dataset.status}`
+    return pip
+  }))
+}
+for (const row of gates) {
+  const badge = document.createElement('b')
+  badge.textContent = row.dataset.status
+  row.querySelector('.gate-status')?.replaceChildren(badge)
+}
+const heads = [...document.querySelectorAll('#tests thead th')].map(head => head.textContent)
+for (const table of document.querySelectorAll('#tests table:has(tr[data-gate])')) table.classList.add('gates')
+for (const row of gates) {
+  const cells = [...row.cells]
+  if (cells.length !== 7) continue
+  for (const index of [2, 3, 4]) if (heads[index]) cells[index].dataset.label = heads[index]
+  const evidence = cells[6]
+  if (evidence.textContent.trim() === '') continue
+  const proof = document.createElement('details')
+  proof.className = 'proof'
+  proof.innerHTML = '<summary></summary><div></div>'
+  proof.firstChild.textContent = heads[6] ?? (isThai ? 'หลักฐาน' : 'Evidence')
+  proof.lastChild.append(...evidence.childNodes)
+  evidence.append(proof)
+}
+const rounds = [...document.querySelectorAll('#decisions > div.round:has(> h3):has(> .q)')]
+for (const round of rounds) {
+  const box = document.createElement('details')
+  box.className = 'round'
+  box.open = rounds.length === 1
+  const summary = document.createElement('summary')
+  const tally = document.createElement('span')
+  const many = round.querySelectorAll('.q').length
+  tally.textContent = isThai ? `${many} เรื่อง` : `${many} ${many === 1 ? 'decision' : 'decisions'}`
+  summary.append(round.querySelector('h3'), tally)
+  box.append(summary, ...round.childNodes)
+  round.replaceWith(box)
+}
+const alone = screen => {
+  const page = document.documentElement.dataset.page ?? ''
+  const source = screen.getAttribute('src') ?? ''
+  const path = page.startsWith('.hamcache/') ? plain(new URL(source, `file:///${page}`).pathname.slice(1)) : source
+  const note = document.createElement('p')
+  note.className = 'fallback alone'
+  const file = document.createElement('code')
+  file.textContent = path
+  note.append(
+    isThai
+      ? 'หน้านี้ถูกเปิดตรงๆ ในแผงของแอป จึงแสดงแบบร่างในกรอบนี้ไม่ได้ เปิดผ่านหน้าโปรเจ็ค หรือเปิดไฟล์ '
+      : 'This page was opened on its own in the app pane, so the draft cannot show in this frame. Open it from the project page, or open the file ',
+    file,
+  )
+  const frame = screen.closest('.screen') ?? screen
+  frame.replaceWith(note)
+}
+for (const figure of document.querySelectorAll('figure.draft')) {
+  const words = isThai ? ['ดูเต็มจอ', 'ปิด'] : ['Full view', 'Close']
+  const screen = figure.querySelector('iframe')
+  if (screen === null) continue
+  if (!['http:', 'https:', 'file:', 'about:'].includes(location.protocol) && !screen.hasAttribute('srcdoc')) {
+    alone(screen)
+    continue
+  }
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = words[0]
+  screen.inert = true
+  const toggle = isFull => {
+    figure.classList.toggle('full', isFull)
+    screen.inert = !isFull
+    document.documentElement.style.overflow = isFull ? 'hidden' : ''
+    button.textContent = words[isFull ? 1 : 0]
+    for (const other of [document.querySelector('header'), ...figure.parentElement.children]) if (other !== null && other !== figure) other.inert = isFull
+    if (!isFull) figure.scrollIntoView({ block: 'nearest' })
+  }
+  button.addEventListener('click', () => toggle(!figure.classList.contains('full')))
+  addEventListener('keydown', event => {
+    if (event.key === 'Escape' && figure.classList.contains('full')) toggle(false)
+  })
+  figure.querySelector('figcaption').append(button)
+}
+for (const link of document.querySelectorAll('main a[href*="diagrams/"], main a[href*="drafts/"]')) link.target = '_blank'
+const links = [...document.querySelectorAll('nav a[href^="#"]')]
+const sections = [...document.querySelectorAll('main > section')]
+const open = document.querySelectorAll('[data-ask="open"]').length
+const decided = document.querySelector('nav a[href="#decisions"]')
+let count = decided?.querySelector('.count') ?? null
+if (open > 0 && decided && count === null) {
+  count = document.createElement('span')
+  count.className = 'count'
+  decided.append(' ', count)
+}
+if (count !== null) {
+  if (open > 0) count.textContent = open
+  else count.remove()
+}
+if (open > 0) {
+  const badge = work?.querySelector('.meta .badge')
+  if (work?.dataset.status === 'done' && badge) {
+    badge.className = 'badge waiting'
+    badge.textContent = isThai ? `รอคุณตัดสิน ${open}` : `Waiting for you ${open}`
+  }
+}
+const drawn = new Map()
+for (const node of document.querySelectorAll('pre.mermaid')) {
+  drawn.set(node, node.textContent)
+  const reason = document.createElement('p')
+  reason.className = 'fallback'
+  const label = document.createElement('b')
+  label.textContent = isThai ? 'ใช้ Mermaid แทน archify เพราะ ' : 'Mermaid instead of archify because '
+  const missing = isThai ? 'ไม่ได้บันทึกปัญหาของ archify ไว้' : 'the archify problem was not recorded'
+  reason.append(label, node.dataset.archifyError?.trim() || missing)
+  node.after(reason)
+}
+const draw = async section => {
+  const nodes = section.querySelectorAll('pre.mermaid:not([data-processed])')
+  if (nodes.length === 0) return
+  const library = await import('https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs').catch(() => null)
+  if (library === null) {
+    for (const node of nodes) {
+      if (node.nextElementSibling?.matches('.offline')) continue
+      const note = document.createElement('p')
+      note.className = 'fallback offline'
+      note.textContent = isThai ? 'วาดภาพไม่ได้เพราะโหลดตัววาด mermaid จากอินเทอร์เน็ตไม่ได้ ภาพจะขึ้นเมื่อเปิดหน้านี้ตอนต่ออินเทอร์เน็ต' : 'Not drawn: the mermaid library could not load from the internet. The drawing appears when this page is opened online.'
+      node.after(note)
+    }
+    return
+  }
+  const mermaid = library.default
+  mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default' })
+  await mermaid.run({ nodes })
+}
+const docs = [...document.querySelectorAll('header nav a.doc')]
+const parts = docs.filter(link => link.querySelector('.no') !== null)
+const here = docs.findIndex(link => link.getAttribute('aria-current') === 'page')
+if (here >= 0) {
+  const at = parts.indexOf(docs[here])
+  const line = document.createElement('p')
+  line.className = 'where'
+  const said = document.createElement('span')
+  if (at < 0) said.textContent = isThai ? `แผนหลัก · แบ่งเป็น ${parts.length} phase` : `Main plan · ${parts.length} phases`
+  else {
+    const up = docs[0].cloneNode(true)
+    up.className = ''
+    line.append(up)
+    said.textContent = isThai ? `Phase ${at + 1} จาก ${parts.length}` : `Phase ${at + 1} of ${parts.length}`
+  }
+  line.append(said)
+  document.querySelector('main').prepend(line)
+}
+const pager = document.createElement('nav')
+pager.className = 'pager'
+pager.setAttribute('aria-label', isThai ? 'หัวข้อก่อนหน้าและถัดไป' : 'Previous and next section')
+document.querySelector('main').append(pager)
+const turn = section => {
+  const at = sections.indexOf(section)
+  const [back, ahead] = isThai ? ['ก่อนหน้า', 'ถัดไป'] : ['Previous', 'Next']
+  const following = here >= 0 && section.id === 'next' ? docs[here + 1] : undefined
+  const to = other => other && [`#${other.id}`, other.querySelector('h2').textContent]
+  const beyond = following && [following.getAttribute('href'), following.querySelector('.no + span').firstChild.textContent]
+  pager.replaceChildren(
+    ...[[to(sections[at - 1]), back], [beyond ?? to(sections[at + 1]), beyond ? (isThai ? 'Phase ถัดไป' : 'Next phase') : ahead]].flatMap(([other, word], side) => {
+      if (other === undefined) return []
+      const link = document.createElement('a')
+      const label = document.createElement('span')
+      link.href = other[0]
+      label.textContent = word
+      link.append(label, other[1])
+      link.classList.toggle('ahead', side === 1)
+      return [link]
+    }),
+  )
+}
+const show = section => {
+  for (const other of sections) {
+    if (other === section) other.removeAttribute('hidden')
+    else other.setAttribute('hidden', 'until-found')
+  }
+  for (const link of links) {
+    if (link.hash === `#${section.id}`) {
+      link.setAttribute('aria-current', 'true')
+      const fold = link.closest('details')
+      if (fold !== null) fold.open = true
+      link.parentElement.scrollTo({ left: link.offsetLeft - 60 })
+    } else link.removeAttribute('aria-current')
+  }
+  turn(section)
+  void draw(section)
+}
+const follow = () => {
+  const target = document.getElementById(plain(location.hash.slice(1)))
+  const section = target?.closest('main > section') ?? sections.find(other => other.id !== 'resume')
+  show(section)
+  for (let box = target?.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  if (target === null) {
+    const main = document.querySelector('main')
+    main.setAttribute('tabindex', '-1')
+    main.focus({ preventScroll: true })
+    return
+  }
+  const heading = target === section ? section.querySelector('h2') : target
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+  target.scrollIntoView()
+}
+for (const section of sections) section.addEventListener('beforematch', () => show(section))
+addEventListener('hashchange', follow)
+addEventListener('beforeprint', () => {
+  for (const box of document.querySelectorAll('main details:not(.talk)')) box.open = true
+})
+document.addEventListener('themechange', () => {
+  for (const [node, source] of drawn) {
+    node.textContent = source
+    node.removeAttribute('data-processed')
+  }
+  for (const section of sections) if (!section.hasAttribute('hidden')) void draw(section)
+})
+follow()
+</script>
+</body>
+</html>
