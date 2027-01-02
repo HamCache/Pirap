@@ -25,10 +25,10 @@ You do steps 3 and 4 once for each version you download. Then follow the [first 
 
 ## Check the download
 
-Every release also has a checksum file. Put both files in one folder and run this there, with the version you downloaded:
+Every release also has a checksum file. Put both files in one folder and run this there:
 
 ```sh
-shasum -a 256 -c Pirap-0.2.0.dmg.sha256
+shasum -a 256 -c Pirap-*.dmg.sha256
 ```
 
 `OK` means your file matches the one in the release.
