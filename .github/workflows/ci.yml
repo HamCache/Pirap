@@ -16,22 +16,21 @@ concurrency:
 jobs:
   scope:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       code: ${{ steps.scope.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
-      - name: Tell whether more than documents changed
+          fetch-depth: 0
+      - name: Tell whether the code needs its tests
         id: scope
-        run: |
-          code=true
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"
-            documents='^(docs/|\.hamcache/|[^/]+\.md$|\.github/FUNDING\.yml$)'
-            grep -qvE "$documents" <<< "$changed" || code=false
-          fi
-          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+        run: python3 -B tasks/ci_scope.py >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   docs:
     runs-on: ubuntu-latest
@@ -47,7 +46,7 @@ jobs:
 
   check:
     needs: scope
-    if: needs.scope.outputs.code == 'true'
+    if: needs.scope.outputs.code != 'false'
     strategy:
       fail-fast: false
       matrix:
