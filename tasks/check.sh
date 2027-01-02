@@ -15,6 +15,7 @@ run_tests() {
 on_any_system() {
   step cargo fmt --all --check
   step python3 -B tasks/branch_check_test.py
+  step python3 -B tasks/ci_scope_test.py
   step python3 -B tasks/licences_test.py
   step python3 -B tasks/perf_test.py
   step python3 -B tasks/run_tests_test.py
